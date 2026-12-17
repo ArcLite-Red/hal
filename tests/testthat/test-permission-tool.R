@@ -537,3 +537,70 @@ test_that("a NULL option is sent as ACP's cancelled outcome", {
   expect_identical(out[[2]]$result$outcome,
                    list(outcome = "selected", optionId = "ao"))
 })
+
+# ------------------------------------------------------------------------------
+# /code-review fixes (PR #10)
+# ------------------------------------------------------------------------------
+
+test_that("ACP option: a function policy that errors or returns no id denies", {
+  # Regression: an error escaped handle_permission_request before any
+  # answer was sent, leaving the Copilot CLI waiting on the request.
+  expect_warning(
+    id <- hal:::.hal_acp_permission_option(function(p) stop("boom"), acp_params),
+    "boom"
+  )
+  expect_identical(id, "reject-once")
+  expect_identical(hal:::.hal_acp_permission_option(function(p) NULL, acp_params),
+                   "reject-once")
+  expect_identical(hal:::.hal_acp_permission_option(function(p) list("x"), acp_params),
+                   "reject-once")
+})
+
+test_that("bytes that are not valid UTF-8 are escaped, not passed through", {
+  # Regression: invalid UTF-8 returned the string unchanged, so an escape
+  # sequence beside a bad byte reached the terminal raw.
+  s <- rawToChar(as.raw(c(0x61, 0xff, 0x1b, 0x5b, 0x32, 0x4b, 0x0d, 0x62)))
+  Encoding(s) <- "UTF-8"
+  out <- hal:::.hal_escape_controls(s)
+  expect_false(grepl("\033", out, fixed = TRUE))
+  expect_false(grepl("\r", out, fixed = TRUE))
+  expect_match(out, "<ff>", fixed = TRUE)
+  expect_match(out, "\\x1b[2K\\x0db", fixed = TRUE)
+})
+
+test_that("invisible format characters are shown as escapes", {
+  for (cp in c(0x00AD, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x2028,
+               0x2029, 0xE0041)) {
+    out <- hal:::.hal_escape_controls(paste0("a", intToUtf8(cp), "b"))
+    expect_identical(
+      out,
+      paste0("a", if (cp > 0xFF) sprintf("\\u{%04X}", cp) else sprintf("\\x%02x", cp), "b"),
+      info = sprintf("U+%04X", cp)
+    )
+  }
+})
+
+test_that("the permission log names the call the way the prompt does", {
+  # Regression: the log parsed the tool call separately, falling back to ""
+  # where the prompt fell back to the kind, so a call with no name or title
+  # was logged as just "Permission: allow-once".
+  local_mocked_bindings(find_hal_cli = function(...) list(command = "fake", prefix_args = character()))
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(write_input = function(x) invisible(NULL))
+  req <- list(id = 1L, method = "session/request_permission",
+              params = list(options = acp_params$options,
+                            toolCall = list(kind = "edit",
+                                            rawInput = list(path = "a\rb"))))
+  msgs <- character()
+  withCallingHandlers(
+    priv$handle_permission_request(req),
+    message = function(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+  log <- paste(msgs, collapse = "\n")
+  expect_match(log, "Permission: edit [allow-once]", fixed = TRUE)
+  expect_match(log, "path: a\\x0db", fixed = TRUE)
+})

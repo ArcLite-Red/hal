@@ -9,7 +9,7 @@
   `hal()` session (hal's `eval_r` is pre-approved there). In a
   non-interactive session `"ask"` denies. The prompt shows the tool call in
   full (it was cut at 200 characters), on stderr so `suppressMessages()`
-  cannot hide it, with control and text-direction characters shown as
+  cannot hide it, with control, invisible and text-direction characters shown as
   escapes so they cannot hide or reorder part of it; time spent answering no longer
   counts toward the prompt timeout; and Ctrl+C at the prompt cancels the
   request instead of leaving the CLI waiting.
@@ -17,7 +17,9 @@
 * On copilot, hal now answers permission requests with a one-time option
   ("allow once" / "reject once") under every policy, and cancels the
   request when none is offered. It could pick "allow always", turning one
-  decision into a standing permission.
+  decision into a standing permission. A copilot policy function that
+  errors or returns no option id now denies, as on vscode and claude;
+  before, the error left the CLI waiting on the request.
 
 * `HalChat$chat()` (and so `hal_chat()`) now checks the message, and the
   system prompt sent with the first message, for credentials per

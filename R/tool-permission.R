@@ -77,23 +77,38 @@
 }
 
 #' Show control characters as visible escapes (`\x1b`, `\x0d`, ...), keeping
-#' newlines and tabs, and Unicode direction controls (U+202E and the like)
-#' as `\u{202E}`. Model-supplied text is printed to the terminal before the
-#' user approves it; a carriage return or an escape sequence could overwrite
-#' or hide part of the command, and a direction control could reorder how it
-#' reads without changing what runs.
+#' newlines and tabs, and invisible or direction-changing Unicode (U+202E,
+#' zero-width spaces, tag characters and the like) as `\u{202E}`.
+#' Model-supplied text is printed to the terminal before the user approves
+#' it; a carriage return or an escape sequence could overwrite or hide part
+#' of the command, a direction control could reorder how it reads, and an
+#' invisible character could make it look like something it is not. Bytes
+#' that are not valid UTF-8 are shown as `<xx>`.
 #' @keywords internal
 #' @noRd
 .hal_escape_controls <- function(x) {
-  bidi <- c(0x061C, 0x200E, 0x200F, 0x202A:0x202E, 0x2066:0x2069)
+  hidden <- c(
+    0x00AD,                                     # soft hyphen
+    0x061C, 0x200E, 0x200F, 0x202A:0x202E,      # direction marks, embeddings
+    0x2066:0x2069,                              # direction isolates
+    0x200B:0x200D, 0x2060:0x2064, 0xFEFF,       # zero-width, word joiner, BOM
+    0x2028, 0x2029,                             # line, paragraph separators
+    0xE0000:0xE007F                             # tag characters
+  )
   vapply(x, function(s) {
-    cp <- utf8ToInt(enc2utf8(s))
-    if (anyNA(cp)) return(s) # not valid UTF-8: leave as is
+    s <- enc2utf8(s)
+    cp <- utf8ToInt(s)
+    if (anyNA(cp)) {
+      # Not valid UTF-8: show each bad byte as <xx>, then escape the rest.
+      s <- iconv(s, "UTF-8", "UTF-8", sub = "byte")
+      cp <- utf8ToInt(s)
+      if (anyNA(cp)) return("<unprintable>")
+    }
     bad <- (cp >= 0x01 & cp <= 0x08) | (cp >= 0x0B & cp <= 0x1F) | # C0, not \n \t
       (cp >= 0x7F & cp <= 0x9F) |                                  # DEL, C1
-      cp %in% bidi
+      cp %in% hidden
     if (!any(bad)) return(s)
-    out <- vapply(cp, intToUtf8, character(1))
+    out <- intToUtf8(cp, multiple = TRUE)
     out[bad] <- ifelse(cp[bad] > 0xFF, sprintf("\\u{%04X}", cp[bad]),
                        sprintf("\\x%02x", cp[bad]))
     paste(out, collapse = "")
@@ -119,8 +134,6 @@
 #' @keywords internal
 #' @noRd
 .hal_acp_permission_option <- function(policy, params) {
-  if (is.function(policy)) return(policy(params))
-
   # One-time options only. An "always" option would turn a single decision
   # into a standing one the user never made: prefer the exact ACP kind
   # (allow_once / reject_once), then any matching kind without "always".
@@ -141,12 +154,26 @@
     pick_once(FALSE)
   }
 
+  # A function policy returns an option id. If it errors or returns
+  # something else, deny, as the vscode and claude backends do: an error
+  # escaping here would leave the CLI waiting on the request.
+  if (is.function(policy)) {
+    id <- tryCatch(policy(params), error = function(e) {
+      cli::cli_warn(c(
+        "!" = "permission_policy function errored: {conditionMessage(e)}",
+        "i" = "Denying tool call as a safety default."
+      ))
+      NULL
+    })
+    if (is.character(id) && length(id) == 1L && !is.na(id)) return(id)
+    return(reject())
+  }
+
   allow <- if (identical(policy, "auto-deny")) {
     FALSE
   } else if (identical(policy, "ask")) {
     tc <- params$toolCall %||% list()
-    .hal_ask_permission(tc$name %||% tc$title %||% tc$kind %||% "(unknown)",
-                        .hal_acp_tool_details(tc))$allow
+    .hal_ask_permission(.hal_acp_tool_name(tc), .hal_acp_tool_details(tc))$allow
   } else {
     TRUE # "auto-allow"
   }
@@ -156,6 +183,13 @@
   # Allowed, but no one-time allow is offered: deny rather than grant a
   # standing permission.
   pick_once(TRUE) %||% reject()
+}
+
+#' An ACP tool call's name, for the prompt and the log line alike.
+#' @keywords internal
+#' @noRd
+.hal_acp_tool_name <- function(tc) {
+  tc$name %||% tc$title %||% tc$kind %||% "(unknown)"
 }
 
 #' What an ACP tool call says it will do: its arguments (under whichever name
