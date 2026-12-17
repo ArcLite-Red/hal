@@ -45,7 +45,8 @@ HalChat <- R6::R6Class(
     #' @param mode Session mode: `"agent"` (default), `"plan"`, or `"autopilot"`.
     #'   Applied after the session is created on the first prompt.
     #' @param permission_policy Permission policy for the agent: `"auto-allow"`,
-    #'   `"auto-deny"`, or a custom function. Ignored if `client` is provided.
+    #'   `"auto-deny"`, `"ask"`, or a custom function; see [hal_configure()].
+    #'   Ignored if `client` is provided.
     #' @param quiet Logical; suppress informational messages (default: FALSE).
     initialize = function(
       model = NULL,
@@ -75,12 +76,21 @@ HalChat <- R6::R6Class(
       private$tools <- list()
     },
 
-    #' @description Send a message and get a response.
+    #' @description Send a message and get a response. The message is first
+    #'   checked for credentials and handled per `credential_action` (see
+    #'   [hal_configure()]): warned about, redacted, or blocked.
     #' @param ... Character strings, concatenated as the user message.
     #' @param timeout Timeout in seconds for the response.
     #' @return Assistant's text response (invisibly if `echo != "none"`).
     chat = function(..., timeout = NULL) {
+      parts <- list(...)
+      scanned <- length(parts) == 1L && isTRUE(attr(parts[[1L]], "hal_scanned"))
       prompt <- paste0(c(...), collapse = " ")
+
+      # Governance: scan what the caller wrote. hal(), hal_do() and
+      # hal_excel() scan earlier and mark the text (.hal_scan_prompt), so it
+      # is not scanned twice.
+      if (!scanned) prompt <- .hal_scan_outbound(prompt)
 
       # Autopilot wants a generous timeout for multi-step reasoning. Otherwise
       # leave `timeout = NULL` so the client picks based on session state

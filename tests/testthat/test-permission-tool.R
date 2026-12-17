@@ -267,3 +267,91 @@ test_that("HalClientClaude process_ipc dispatches kind=permission", {
   )
   expect_equal(resp$result, '{"behavior":"deny"}')
 })
+
+# ------------------------------------------------------------------------------
+# permission_policy = "ask"
+# ------------------------------------------------------------------------------
+
+test_that("ask denies when the session is not interactive", {
+  d <- hal:::.hal_ask_permission("Edit", list(path = "a.R"),
+                                 is_interactive = FALSE,
+                                 ask = function(q) stop("must not ask"))
+  expect_false(d$allow)
+  expect_match(d$reason, "non-interactive")
+})
+
+test_that("ask allows only on an explicit yes", {
+  ask_with <- function(answer) {
+    suppressMessages(hal:::.hal_ask_permission(
+      "eval_r", list(code = "1 + 1"),
+      is_interactive = TRUE, ask = function(q) answer
+    ))
+  }
+  expect_true(ask_with("y")$allow)
+  expect_true(ask_with(" YES ")$allow)
+  expect_false(ask_with("n")$allow)
+  expect_false(ask_with("")$allow)
+  expect_identical(ask_with("")$reason, "user denied at prompt")
+})
+
+test_that("ask shows the tool name and a preview of its input", {
+  expect_message(
+    hal:::.hal_ask_permission("eval_r", list(code = "sum(1:3)"),
+                              is_interactive = TRUE, ask = function(q) "n"),
+    "sum(1:3)", fixed = TRUE
+  )
+})
+
+test_that(".hal_ask_policy maps the answer to allow or deny", {
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = TRUE, reason = ""))
+  expect_identical(hal:::.hal_ask_policy(list(tool_name = "Bash", input = list())), "allow")
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = FALSE, reason = "x"))
+  expect_identical(hal:::.hal_ask_policy(list(tool_name = "Bash", input = list())), "deny")
+})
+
+# ------------------------------------------------------------------------------
+# Copilot (ACP) option choice
+# ------------------------------------------------------------------------------
+
+acp_params <- list(
+  options = list(
+    list(optionId = "allow-once", kind = "allow_once"),
+    list(optionId = "reject-once", kind = "reject_once")
+  ),
+  toolCall = list(title = "edit test.R", kind = "edit",
+                  rawInput = list(path = "test.R"))
+)
+
+test_that("ACP option: auto-allow picks allow, auto-deny picks reject", {
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", acp_params), "allow-once")
+  expect_identical(hal:::.hal_acp_permission_option("auto-deny", acp_params), "reject-once")
+})
+
+test_that("ACP option: ask no longer falls through to allow", {
+  # Regression: "ask" used to hit the auto-allow default on copilot, so every
+  # tool call ran without a prompt. Tests run non-interactively, so it denies.
+  expect_identical(hal:::.hal_acp_permission_option("ask", acp_params), "reject-once")
+})
+
+test_that("ACP option: ask follows the user's answer and passes the tool call", {
+  seen <- NULL
+  local_mocked_bindings(.hal_ask_permission = function(tool_name, input, ...) {
+    seen <<- list(tool_name = tool_name, input = input)
+    list(allow = TRUE, reason = "")
+  })
+  expect_identical(hal:::.hal_acp_permission_option("ask", acp_params), "allow-once")
+  expect_identical(seen$tool_name, "edit test.R")
+  expect_identical(seen$input, list(path = "test.R"))
+})
+
+test_that("ACP option: function policies return their own option id", {
+  expect_identical(
+    hal:::.hal_acp_permission_option(function(p) "custom-id", acp_params),
+    "custom-id"
+  )
+})
+
+test_that("ACP option: falls back to standard ids when options are missing", {
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", list()), "allow-once")
+  expect_identical(hal:::.hal_acp_permission_option("ask", list()), "reject-once")
+})

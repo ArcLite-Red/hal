@@ -56,8 +56,10 @@
 #'   time is ~2x `eval_timeout` (eval + render).
 #' @param permission_policy Character or function; how to handle tool
 #'   permission requests. `"auto-allow"` (default) auto-approves;
-#'   `"auto-deny"` blocks every tool call; `"ask"` prompts interactively on
-#'   the vscode backend (denies in non-interactive sessions); a function
+#'   `"auto-deny"` blocks every tool call; `"ask"` asks in the console
+#'   before each tool call and denies when the session is not interactive
+#'   (on the claude backend it needs a `hal()` session, and covers Claude
+#'   Code's own tools, not hal's `eval_r`, which is pre-approved there); a function
 #'   receives `list(backend, tool_name, input)` (copilot adds the full ACP
 #'   params) and returns a decision -- a string containing `"allow"` or
 #'   `"deny"` (vscode/claude), or an ACP option id (copilot). Takes effect

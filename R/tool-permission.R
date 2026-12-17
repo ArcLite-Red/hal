@@ -11,8 +11,105 @@
 # parent invokes the user's `permission_policy` function with a synthesized
 # Copilot-shaped `params` object so user code is portable across backends.
 #
-# Only used when `permission_policy` is a function. String policies map
-# directly to `--permission-mode` and never round-trip through this tool.
+# Used when `permission_policy` is a function or "ask". The other string
+# policies map directly to `--permission-mode` and never round-trip through
+# this tool.
+
+# ------------------------------------------------------------------------------
+# permission_policy = "ask", shared by every backend
+# ------------------------------------------------------------------------------
+
+#' Ask the user whether a tool call may run.
+#'
+#' A non-interactive session denies, since nobody is there to answer.
+#' `is_interactive` and `ask` are arguments so tests can drive both paths.
+#'
+#' @param tool_name Name or title of the tool call, shown to the user.
+#' @param input The tool call's arguments (a list), previewed if present.
+#' @return `list(allow = <logical>, reason = <character>)`.
+#' @keywords internal
+#' @noRd
+.hal_ask_permission <- function(tool_name, input,
+                                is_interactive = interactive(),
+                                ask = readline) {
+  if (!isTRUE(is_interactive)) {
+    return(list(allow = FALSE, reason = "policy=ask in non-interactive session"))
+  }
+  preview <- .hal_permission_preview(input)
+  cli::cli_inform(c(
+    "i" = "Tool call requested: {.val {tool_name}}",
+    if (nzchar(preview)) c(" " = "  {preview}") else NULL
+  ))
+  ans <- tolower(trimws(ask("Allow this tool call? [y/N]: ")))
+  if (ans %in% c("y", "yes")) {
+    return(list(allow = TRUE, reason = ""))
+  }
+  list(allow = FALSE, reason = "user denied at prompt")
+}
+
+#' One-line preview of a tool call's input: the code if there is any,
+#' otherwise `name: value` pairs, cut to 200 characters.
+#' @keywords internal
+#' @noRd
+.hal_permission_preview <- function(input) {
+  preview <- if (is.list(input)) {
+    code <- input$code %||% ""
+    if (!nzchar(code)) {
+      paste(names(input), unlist(lapply(input, function(x) {
+        if (is.null(x)) "NULL" else paste0(utils::head(as.character(x), 1L))
+      })), sep = ": ", collapse = ", ")
+    } else {
+      code
+    }
+  } else {
+    as.character(input %||% "")
+  }
+  if (length(preview) != 1L) preview <- paste(preview, collapse = " ")
+  if (nchar(preview) > 200L) preview <- paste0(substr(preview, 1L, 197L), "...")
+  preview
+}
+
+#' "ask" as a policy function, for the Claude permission_prompt bridge.
+#' @keywords internal
+#' @noRd
+.hal_ask_policy <- function(params) {
+  decision <- .hal_ask_permission(params$tool_name %||% "(unknown)",
+                                  params$input)
+  if (decision$allow) "allow" else "deny"
+}
+
+#' Choose the ACP option to answer a Copilot `session/request_permission`.
+#'
+#' @param policy The client's permission_policy: "auto-allow", "auto-deny",
+#'   "ask", or a function that returns an option id.
+#' @param params The request's `params` (`options`, `toolCall`).
+#' @return An option id.
+#' @keywords internal
+#' @noRd
+.hal_acp_permission_option <- function(policy, params) {
+  if (is.function(policy)) return(policy(params))
+
+  pick <- function(pattern, fallback) {
+    for (opt in params$options %||% list()) {
+      if (grepl(pattern, opt$kind %||% "", ignore.case = TRUE)) {
+        return(opt$optionId)
+      }
+    }
+    fallback
+  }
+
+  allow <- if (identical(policy, "auto-deny")) {
+    FALSE
+  } else if (identical(policy, "ask")) {
+    tc <- params$toolCall %||% list()
+    .hal_ask_permission(tc$name %||% tc$title %||% tc$kind %||% "(unknown)",
+                        tc$input %||% tc$rawInput %||% tc$arguments)$allow
+  } else {
+    TRUE # "auto-allow"
+  }
+
+  if (allow) pick("allow", "allow-once") else pick("reject|deny", "reject-once")
+}
 
 # ------------------------------------------------------------------------------
 # MCP tool definition

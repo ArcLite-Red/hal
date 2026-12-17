@@ -1,5 +1,18 @@
 # hal (development version)
 
+* `permission_policy = "ask"` now asks before each tool call on the copilot
+  and claude backends, as it already did on vscode. Before, copilot treated
+  `"ask"` as `"auto-allow"` and ran every tool call without asking, and
+  claude passed it on as `--permission-mode ask`, which Claude Code does not
+  accept. In a non-interactive session `"ask"` denies. On claude it needs a
+  `hal()` session, and covers Claude Code's own tools; hal's `eval_r` is
+  pre-approved there.
+
+* `HalChat$chat()` (and so `hal_chat()`) now checks the message for
+  credentials per `credential_action` before sending it. It used to send it
+  unchecked. Credential warnings and errors now carry the classes
+  `hal_credential_warning` and `hal_credential_error`.
+
 * Claude backend: long prompts no longer fail at launch. The prompt was
   passed to `claude -p` as a command-line argument, which runs into OS
   limits (about 32,000 characters for the whole command line on Windows,

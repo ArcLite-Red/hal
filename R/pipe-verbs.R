@@ -311,7 +311,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   }
 
   # Governance: scan prompt
-  prompt <- .hal_scan_outbound(prompt)
+  prompt <- .hal_scan_prompt(prompt)
 
   # Spawn disposable worker
   fail_return <- if (standalone) invisible(NULL) else .data

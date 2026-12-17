@@ -251,24 +251,40 @@
         "hal governance: {detail}",
         "x" = "Transmission blocked.",
         "i" = "Review your data before sending to an LLM API."
-      )),
+      ), class = c("hal_credential_error", "hal_error")),
       "redact" = {
         cli::cli_warn(c(
           "hal governance: {detail}",
           "i" = "Credentials have been redacted."
-        ))
+        ), class = c("hal_credential_warning", "hal_warning"))
         return(result$cleaned)
       },
       "warn" = {
         cli::cli_warn(c(
           "hal governance: {detail}",
           "i" = "Consider using {.code hal_configure(credential_action = 'redact')}."
-        ))
+        ), class = c("hal_credential_warning", "hal_warning"))
       }
     )
   }
 
   text
+}
+
+#' Scan a prompt and mark it as scanned
+#'
+#' For callers that scan before `HalChat$chat()` (to fail before a worker
+#' starts, or outside their own error handling). The mark tells `$chat()` not
+#' to scan, and warn, a second time.
+#'
+#' @param text Character string to scan.
+#' @return The text (possibly redacted), with attribute `hal_scanned = TRUE`.
+#' @keywords internal
+#' @noRd
+.hal_scan_prompt <- function(text) {
+  out <- .hal_scan_outbound(text)
+  attr(out, "hal_scanned") <- TRUE
+  out
 }
 
 # ------------------------------------------------------------------------------

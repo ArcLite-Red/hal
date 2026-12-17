@@ -732,33 +732,8 @@ HalClient <- R6::R6Class(
     # Responds with the selected option based on permission_policy.
     handle_permission_request = function(obj) {
       req_id <- obj$id
-      options <- obj$params$options %||% list()
-
-      # Determine which option to select
-      policy <- private$permission_policy
-      if (is.function(policy)) {
-        option_id <- policy(obj$params)
-      } else if (identical(policy, "auto-deny")) {
-        # Find a reject option
-        option_id <- NULL
-        for (opt in options) {
-          if (grepl("reject|deny", opt$kind %||% "", ignore.case = TRUE)) {
-            option_id <- opt$optionId
-            break
-          }
-        }
-        option_id <- option_id %||% "reject-once"
-      } else {
-        # Default: auto-allow -- find an allow option
-        option_id <- NULL
-        for (opt in options) {
-          if (grepl("allow", opt$kind %||% "", ignore.case = TRUE)) {
-            option_id <- opt$optionId
-            break
-          }
-        }
-        option_id <- option_id %||% "allow-once"
-      }
+      option_id <- .hal_acp_permission_option(private$permission_policy,
+                                              obj$params)
 
       # Send the response
       response <- jsonlite::toJSON(

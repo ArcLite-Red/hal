@@ -360,33 +360,7 @@ HalClientVSCode <- R6::R6Class(
       }
 
       if (identical(policy, "ask")) {
-        if (!interactive()) {
-          return(list(allow = FALSE,
-                      reason = "policy=ask in non-interactive session"))
-        }
-        preview <- if (is.list(input)) {
-          code <- input$code %||% ""
-          if (!nzchar(code)) {
-            paste(names(input), unlist(lapply(input, function(x) {
-              if (is.null(x)) "NULL" else paste0(utils::head(as.character(x),
-                                                              1L))
-            })), sep = ": ", collapse = ", ")
-          } else {
-            code
-          }
-        } else as.character(input %||% "")
-        if (is.character(preview) && nchar(preview) > 200L) {
-          preview <- paste0(substr(preview, 1L, 197L), "...")
-        }
-        cli::cli_inform(c(
-          "i" = "Tool call requested: {.val {name}}",
-          if (nzchar(preview)) c(" " = "  {preview}") else NULL
-        ))
-        ans <- tolower(trimws(readline("Allow this tool call? [y/N]: ")))
-        if (ans %in% c("y", "yes")) {
-          return(list(allow = TRUE, reason = ""))
-        }
-        return(list(allow = FALSE, reason = "user denied at prompt"))
+        return(.hal_ask_permission(name, input))
       }
 
       # Default: auto-allow (including unknown string policies, for parity

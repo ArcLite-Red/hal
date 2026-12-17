@@ -222,7 +222,7 @@ hal_excel <- function(path, sheet = 1, model = NULL,
   }
 
   response <- tryCatch(
-    chat$chat(.hal_scan_outbound(.hal_excel_user_prompt(spec, data)), timeout = 120),
+    chat$chat(.hal_scan_prompt(.hal_excel_user_prompt(spec, data)), timeout = 120),
     error = function(e) NULL
   )
 

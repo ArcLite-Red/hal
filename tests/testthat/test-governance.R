@@ -116,3 +116,46 @@ test_that("eval_with_timeout works for fast code", {
 })
 
 
+
+# ------------------------------------------------------------------------------
+# HalChat$chat() credential scan
+# ------------------------------------------------------------------------------
+
+fake_pat <- "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"
+
+test_that("HalChat$chat() blocks a credential before sending it", {
+  # Regression: $chat() sent prompts unscanned, so hal_chat() users had no
+  # credential check at all.
+  chat <- mock_chat("basic")
+  withr::defer(chat$get_client()$stop())
+  withr::local_options(hal.credential_action = "block")
+  expect_error(chat$chat(paste("my token is", fake_pat)),
+               class = "hal_credential_error")
+  expect_length(chat$get_turns(), 0)
+})
+
+test_that("HalChat$chat() redacts a credential before sending it", {
+  chat <- mock_chat("basic")
+  withr::defer(chat$get_client()$stop())
+  withr::local_options(hal.credential_action = "redact")
+  expect_warning(chat$chat(paste("my token is", fake_pat)),
+                 class = "hal_credential_warning")
+  sent <- chat$get_turns()[[1]]$content
+  expect_no_match(sent, fake_pat, fixed = TRUE)
+  expect_match(sent, "[REDACTED]", fixed = TRUE)
+})
+
+test_that("a prompt already scanned by the caller is not scanned twice", {
+  chat <- mock_chat("basic")
+  withr::defer(chat$get_client()$stop())
+  withr::local_options(hal.credential_action = "warn")
+  n <- 0L
+  withCallingHandlers(
+    chat$chat(hal:::.hal_scan_prompt(paste("my token is", fake_pat))),
+    hal_credential_warning = function(w) {
+      n <<- n + 1L
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_identical(n, 1L)
+})

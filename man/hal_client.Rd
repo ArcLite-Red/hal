@@ -24,7 +24,9 @@ Passed as \code{--model} to the CLI at startup. If \code{NULL}, falls back to th
 
 \item{permission_policy}{How to handle tool permission requests:
 \code{"auto-allow"} (default) auto-approves, \code{"auto-deny"} auto-denies,
-\code{"ask"} prompts interactively (vscode backend only), or a function
+\code{"ask"} asks in the console before each tool call (denies when the
+session is not interactive; on claude it needs a \code{hal()} session; see
+\code{\link[=hal_configure]{hal_configure()}}), or a function
 receiving permission params. The function returns an ACP option id
 on copilot, or a string containing \code{"allow"}/\code{"deny"} on
 vscode/claude.}
