@@ -282,10 +282,10 @@ test_that("ask denies when the session is not interactive", {
 
 test_that("ask allows only on an explicit yes", {
   ask_with <- function(answer) {
-    suppressMessages(hal:::.hal_ask_permission(
+    hal:::.hal_ask_permission(
       "eval_r", list(code = "1 + 1"),
-      is_interactive = TRUE, ask = function(q) answer
-    ))
+      is_interactive = TRUE, ask = function(q) answer, show = function(text) NULL
+    )
   }
   expect_true(ask_with("y")$allow)
   expect_true(ask_with(" YES ")$allow)
@@ -295,11 +295,26 @@ test_that("ask allows only on an explicit yes", {
 })
 
 test_that("ask shows the tool name and a preview of its input", {
-  expect_message(
-    hal:::.hal_ask_permission("eval_r", list(code = "sum(1:3)"),
-                              is_interactive = TRUE, ask = function(q) "n"),
-    "sum(1:3)", fixed = TRUE
+  shown <- character()
+  hal:::.hal_ask_permission("eval_r", list(code = "sum(1:3)"),
+                            is_interactive = TRUE, ask = function(q) "n",
+                            show = function(text) shown <<- c(shown, text))
+  expect_match(shown[1], "eval_r", fixed = TRUE)
+  expect_match(shown[2], "sum(1:3)", fixed = TRUE)
+})
+
+test_that("suppressMessages() does not hide what is being approved", {
+  # Regression: the details were messages, so suppressMessages() hid them
+  # while readline() still asked for approval.
+  out <- capture.output(
+    suppressMessages(hal:::.hal_ask_permission(
+      "Bash", list(command = "rm -rf ~/x"),
+      is_interactive = TRUE, ask = function(q) "n"
+    )),
+    type = "message"
   )
+  expect_true(any(grepl("rm -rf ~/x", out, fixed = TRUE)))
+  expect_true(any(grepl("Tool call requested: Bash", out, fixed = TRUE)))
 })
 
 test_that(".hal_ask_policy maps the answer to allow or deny", {
@@ -423,11 +438,26 @@ test_that("control characters in a tool call are shown as escapes", {
   expect_identical(esc, "rm -rf ~/x\\x0d\\x1b[2Kls")
   expect_identical(hal:::.hal_escape_controls("a\nb\tc"), "a\nb\tc")
 
-  expect_message(
-    hal:::.hal_ask_permission(paste0("Bash\r"), list(command = hidden),
-                              is_interactive = TRUE, ask = function(q) "n"),
-    "rm -rf ~/x\\x0d\\x1b[2Kls", fixed = TRUE
-  )
+  shown <- character()
+  hal:::.hal_ask_permission("Bash\r", list(command = hidden),
+                            is_interactive = TRUE, ask = function(q) "n",
+                            show = function(text) shown <<- c(shown, text))
+  expect_identical(shown[1], "Tool call requested: Bash\\x0d")
+  expect_match(shown[2], "rm -rf ~/x\\x0d\\x1b[2Kls", fixed = TRUE)
+})
+
+test_that("Unicode direction controls are shown as escapes", {
+  # Regression: U+202E and friends reached the display raw and could reorder
+  # how a command reads in a bidi-aware console.
+  rlo <- intToUtf8(0x202E)
+  expect_identical(hal:::.hal_escape_controls(paste0("rm ", rlo, "fdp.exe")),
+                   "rm \\u{202E}fdp.exe")
+  for (cp in c(0x061C, 0x200E, 0x200F, 0x202A, 0x2066, 0x2069)) {
+    expect_match(hal:::.hal_escape_controls(intToUtf8(cp)),
+                 sprintf("\\u{%04X}", cp), fixed = TRUE)
+  }
+  # Ordinary non-ASCII text is left alone.
+  expect_identical(hal:::.hal_escape_controls("café"), "café")
 })
 
 test_that("ask shows an ACP tool call's content when it has no arguments", {
@@ -443,8 +473,22 @@ test_that("ask shows an ACP tool call's content when it has no arguments", {
     options = acp_params$options,
     toolCall = list(title = "Edit a.R", content = diff)
   ))
-  expect_identical(seen$content, diff)
+  expect_identical(seen[["toolCall$content"]], diff)
   expect_match(hal:::.hal_permission_preview(seen), "newText", fixed = TRUE)
+})
+
+test_that("ACP display content never replaces a `content` argument", {
+  # Regression: details$content <- toolCall$content overwrote an argument
+  # called content (a file body), hiding it from the preview.
+  d <- hal:::.hal_acp_tool_details(list(
+    rawInput = list(path = "a.R", content = "the file body"),
+    content = list(list(type = "content", content = list(type = "text", text = "Write a.R")))
+  ))
+  expect_identical(d$content, "the file body")
+  expect_false(is.null(d[["toolCall$content"]]))
+  p <- hal:::.hal_permission_preview(d)
+  expect_match(p, "the file body", fixed = TRUE)
+  expect_match(p, "Write a.R", fixed = TRUE)
 })
 
 test_that("ACP option: NULL (cancel) when no one-time option fits", {
@@ -461,6 +505,7 @@ test_that("ACP option: NULL (cancel) when no one-time option fits", {
 test_that("an interrupt at the ask prompt still answers the CLI, with cancelled", {
   # Regression: Ctrl+C unwound before the response was sent, leaving the
   # Copilot CLI waiting on the request.
+  local_mocked_bindings(find_hal_cli = function(...) list(command = "fake", prefix_args = character()))
   sent <- character()
   client <- HalClient$new(permission_policy = "ask", quiet = TRUE)
   priv <- client$.__enclos_env__$private
@@ -480,6 +525,7 @@ test_that("an interrupt at the ask prompt still answers the CLI, with cancelled"
 })
 
 test_that("a NULL option is sent as ACP's cancelled outcome", {
+  local_mocked_bindings(find_hal_cli = function(...) list(command = "fake", prefix_args = character()))
   sent <- character()
   client <- HalClient$new(quiet = TRUE)
   priv <- client$.__enclos_env__$private

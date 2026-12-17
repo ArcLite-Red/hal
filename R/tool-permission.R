@@ -22,26 +22,33 @@
 #' Ask the user whether a tool call may run.
 #'
 #' A non-interactive session denies, since nobody is there to answer.
-#' `is_interactive` and `ask` are arguments so tests can drive both paths.
+#' `is_interactive`, `ask` and `show` are arguments so tests can drive every
+#' path.
 #'
 #' @param tool_name Name or title of the tool call, shown to the user.
 #' @param input The tool call's arguments (a list), previewed if present.
+#' @param show How the details reach the user. Written straight to stderr,
+#'   not as a message: `suppressMessages()` must not hide what is being
+#'   approved while the question is still asked.
 #' @return `list(allow = <logical>, reason = <character>)`.
 #' @keywords internal
 #' @noRd
 .hal_ask_permission <- function(tool_name, input,
                                 is_interactive = interactive(),
-                                ask = readline) {
+                                ask = readline,
+                                show = function(text) {
+                                  cat(text, "\n", sep = "", file = stderr())
+                                }) {
   if (!isTRUE(is_interactive)) {
     return(list(allow = FALSE, reason = "policy=ask in non-interactive session"))
   }
-  tool_name <- .hal_escape_controls(as.character(tool_name))
-  cli::cli_inform(c("i" = "Tool call requested: {.val {tool_name}}"))
   # Printed in full and not through cli, which would rewrap it: the user is
-  # approving all of it. Control characters are shown as escapes so the
-  # model cannot hide part of the call from the terminal.
+  # approving all of it. Control and direction characters are shown as
+  # escapes so the model cannot hide or reorder part of the call.
+  tool_name <- .hal_escape_controls(as.character(tool_name))
+  show(paste0("Tool call requested: ", tool_name))
   preview <- .hal_escape_controls(.hal_permission_preview(input))
-  if (nzchar(preview)) message(preview)
+  if (nzchar(preview)) show(preview)
   ans <- tolower(trimws(ask("Allow this tool call? [y/N]: ")))
   if (ans %in% c("y", "yes")) {
     return(list(allow = TRUE, reason = ""))
@@ -70,18 +77,27 @@
 }
 
 #' Show control characters as visible escapes (`\x1b`, `\x0d`, ...), keeping
-#' newlines and tabs. Model-supplied text is printed to the terminal before
-#' the user approves it; a carriage return or an escape sequence could
-#' otherwise overwrite or hide part of the command.
+#' newlines and tabs, and Unicode direction controls (U+202E and the like)
+#' as `\u{202E}`. Model-supplied text is printed to the terminal before the
+#' user approves it; a carriage return or an escape sequence could overwrite
+#' or hide part of the command, and a direction control could reorder how it
+#' reads without changing what runs.
 #' @keywords internal
 #' @noRd
 .hal_escape_controls <- function(x) {
-  pattern <- "[\\x{01}-\\x{08}\\x{0B}-\\x{1F}\\x{7F}-\\x{9F}]"
-  m <- gregexpr(pattern, x, perl = TRUE)
-  regmatches(x, m) <- lapply(regmatches(x, m), function(ch) {
-    sprintf("\\x%02x", vapply(ch, utf8ToInt, integer(1)))
-  })
-  x
+  bidi <- c(0x061C, 0x200E, 0x200F, 0x202A:0x202E, 0x2066:0x2069)
+  vapply(x, function(s) {
+    cp <- utf8ToInt(enc2utf8(s))
+    if (anyNA(cp)) return(s) # not valid UTF-8: leave as is
+    bad <- (cp >= 0x01 & cp <= 0x08) | (cp >= 0x0B & cp <= 0x1F) | # C0, not \n \t
+      (cp >= 0x7F & cp <= 0x9F) |                                  # DEL, C1
+      cp %in% bidi
+    if (!any(bad)) return(s)
+    out <- vapply(cp, intToUtf8, character(1))
+    out[bad] <- ifelse(cp[bad] > 0xFF, sprintf("\\u{%04X}", cp[bad]),
+                       sprintf("\\x%02x", cp[bad]))
+    paste(out, collapse = "")
+  }, character(1), USE.NAMES = FALSE)
 }
 
 #' "ask" as a policy function, for the Claude permission_prompt bridge.
@@ -143,13 +159,15 @@
 }
 
 #' What an ACP tool call says it will do: its arguments (under whichever name
-#' the CLI used) and its `content` (text blocks or diffs), when present.
+#' the CLI used) and its `content` (text blocks or diffs), when present. The
+#' display content goes under its own label, so it never replaces an
+#' argument that is itself called `content` (a file body, say).
 #' @keywords internal
 #' @noRd
 .hal_acp_tool_details <- function(tc) {
   args <- tc$input %||% tc$rawInput %||% tc$arguments
   details <- if (is.list(args)) args else if (!is.null(args)) list(input = args) else list()
-  if (length(tc$content)) details$content <- tc$content
+  if (length(tc$content)) details[["toolCall$content"]] <- tc$content
   details
 }
 

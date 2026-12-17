@@ -8,8 +8,9 @@
   the Copilot CLI asks about; on claude, for Claude Code's own tools, in a
   `hal()` session (hal's `eval_r` is pre-approved there). In a
   non-interactive session `"ask"` denies. The prompt shows the tool call in
-  full (it was cut at 200 characters), with control characters shown as
-  escapes so they cannot hide part of it; time spent answering no longer
+  full (it was cut at 200 characters), on stderr so `suppressMessages()`
+  cannot hide it, with control and text-direction characters shown as
+  escapes so they cannot hide or reorder part of it; time spent answering no longer
   counts toward the prompt timeout; and Ctrl+C at the prompt cancels the
   request instead of leaving the CLI waiting.
 
