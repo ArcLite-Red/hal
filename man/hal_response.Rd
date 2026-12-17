@@ -33,9 +33,4 @@ internally by \link{HalClient}'s \code{prompt()} method and used by \link{HalCha
 
 \seealso{
 \link{hal_turn}, \link{hal_tool_call}
-
-Other data objects:
-\code{\link[=hal_tool_call]{hal_tool_call()}},
-\code{\link{hal_turn}}
 }
-\concept{data objects}

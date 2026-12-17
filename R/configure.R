@@ -92,6 +92,12 @@
 #'   shell tools run under your user account. With the default
 #'   `permission_policy = "auto-allow"`, none of them ask first (on claude,
 #'   this is `--permission-mode bypassPermissions`).
+#' - **Some code runs under every policy.** On claude, hal's own tools
+#'   (`eval_r` and any tool you register) are pre-approved, so no
+#'   `permission_policy` gates them; it gates Claude Code's built-in tools
+#'   only. `hal_do()` and `hal_excel()` run the code the model writes in
+#'   your session after only the denylist and the timeout; no
+#'   `permission_policy` applies to it.
 #' - **`eval_denylist` is a guardrail, not a sandbox.** It blocks a call only
 #'   when a denied name is written as the function being called (`system()`,
 #'   `base::system()`). `do.call("system", ...)`, `get("system")()` and
@@ -101,8 +107,9 @@
 #'   prompts sent by `hal()`, `hal_ask()`, `hal_do()`, `hal_excel()` and
 #'   `HalChat$chat()`, and `eval_r` output, against a fixed set of key formats
 #'   and the values of common secret environment variables. It misses secrets
-#'   in other formats, text sent with `hal_client()$prompt()`, and whatever
-#'   the CLI's built-in tools read and send.
+#'   in other formats, text sent with `hal_client()$prompt()`, the output of
+#'   tools you register (`hal_register_tool()` and the like), the images
+#'   `eval_r` returns, and whatever the CLI's built-in tools read and send.
 #' - **`eval_timeout` can be exceeded.** It uses [setTimeLimit()], which R
 #'   checks only between interpreter steps, so a long call into compiled code
 #'   can run past it.

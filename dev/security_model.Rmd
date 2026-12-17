@@ -46,7 +46,7 @@ The single most important distinction:
 |---|---|---|
 | `eval_r` denylist (AST) | **Guardrail** | Stops *casual/accidental* calls to destructive functions. Trivially bypassable (§3). Not a containment boundary. |
 | Credential scanner | **Guardrail** | Best-effort regex/env match on outbound text. Catches known key shapes; misses novel secrets. |
-| `eval_timeout` | **Guardrail** | Bound runaway eval_r calls. `setTimeLimit` only fires at interpreter checkpoints, so a blocking C call may not be interrupted. |
+| `eval_timeout` | **Guardrail** | Bound runaway eval_r calls. Its limit is on `?hal_configure`. |
 | Bridge bearer token + loopback bind | **Boundary** | Real auth: 32-byte per-launch token, 127.0.0.1-only, constant-time compare, `0600` port file (§5). |
 | `--strict-mcp-config` + `--allowedTools` (Claude) | **Boundary** | Fences the Claude tool surface to hal's `r-tools` MCP; keeps the user's other plugins out. |
 | `--vanilla` MCP subprocess | **Boundary** | The MCP server process ignores `.Rprofile`/`.Renviron`, so user env secrets don't auto-load there. |
@@ -58,29 +58,17 @@ secrets you care about.
 
 # 3. The `eval_r` denylist is not a sandbox
 
-`R/governance.R` parses submitted code and walks the AST for calls to blocked
-function *names* (a literal symbol, or `pkg::fn`). Indirection defeats it,
-because the denied name never appears as a call head:
+What the denylist matches, how indirection gets past it, and that file reads
+are not blocked are on `?hal_configure` ("What the safety settings do not
+stop"); `R/governance.R` is the code.
 
-```r
-do.call("system", list("calc"))          # name is a string argument
-get("system")("calc")                     # head is a call, not a symbol
-eval(parse(text = "system('calc')"))      # eval/parse aren't denied
-match.fun("unlink")(path)                  # ditto
-```
-
-`eval`, `parse`, `get`, `do.call`, `match.fun`, `getExportedValue`, etc. are not
-(and realistically cannot all be) on the denylist, so every denied function is
-reachable. **The denylist's job is to make the model's *first, obvious* attempt
-fail and surface a "blocked by policy" message — not to contain an adversary.**
-
-Equally important: **file reading is not denied** (and shouldn't be — it's core
-to the tool). `readLines("~/.aws/credentials")`, `~/.ssh/id_rsa`, `.Renviron`,
-etc. all flow back to the model. The credential scanner is the only backstop,
-and it is best-effort (§4 of `hardening.Rmd`).
-
-To meaningfully restrict `eval_r`, the lever is the **permission policy** (gate
-every call), not a longer denylist.
+The design intent, which the help page does not cover: `eval`, `parse`, `get`,
+`do.call`, `match.fun` and the like cannot all be denied, so no denylist can
+contain an adversary. **The denylist's job is to make the model's *first,
+obvious* attempt fail and surface a "blocked by policy" message.** Extending it
+is not the way to restrict `eval_r`; gating calls through the permission
+policy is, on the backends where the policy reaches `eval_r` (see #11 for
+claude).
 
 # 4. Default permission posture is open
 
