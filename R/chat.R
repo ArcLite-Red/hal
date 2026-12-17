@@ -84,7 +84,7 @@ HalChat <- R6::R6Class(
     #' @return Assistant's text response (invisibly if `echo != "none"`).
     chat = function(..., timeout = NULL) {
       parts <- list(...)
-      scanned <- length(parts) == 1L && isTRUE(attr(parts[[1L]], "hal_scanned"))
+      scanned <- length(parts) == 1L && .hal_is_scanned(parts[[1L]])
       prompt <- paste0(c(...), collapse = " ")
 
       # Governance: scan what the caller wrote. hal(), hal_do() and

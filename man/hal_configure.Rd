@@ -91,9 +91,11 @@ time is ~2x \code{eval_timeout} (eval + render).}
 \item{permission_policy}{Character or function; how to handle tool
 permission requests. \code{"auto-allow"} (default) auto-approves;
 \code{"auto-deny"} blocks every tool call; \code{"ask"} asks in the console
-before each tool call and denies when the session is not interactive
-(on the claude backend it needs a \code{hal()} session, and covers Claude
-Code's own tools, not hal's \code{eval_r}, which is pre-approved there); a function
+whenever the backend requests permission, and denies when the session
+is not interactive. Which calls request permission depends on the
+backend: on vscode, every tool call; on copilot, the calls the Copilot
+CLI asks about; on claude, Claude Code's own tools, in a \code{hal()}
+session only (hal's \code{eval_r} is pre-approved there); a function
 receives \code{list(backend, tool_name, input)} (copilot adds the full ACP
 params) and returns a decision -- a string containing \code{"allow"} or
 \code{"deny"} (vscode/claude), or an ACP option id (copilot). Takes effect

@@ -35,10 +35,12 @@
   if (!isTRUE(is_interactive)) {
     return(list(allow = FALSE, reason = "policy=ask in non-interactive session"))
   }
+  tool_name <- .hal_escape_controls(as.character(tool_name))
   cli::cli_inform(c("i" = "Tool call requested: {.val {tool_name}}"))
-  # Printed as is, in full: cli would rewrap the text, and the user is
-  # approving all of it.
-  preview <- .hal_permission_preview(input)
+  # Printed in full and not through cli, which would rewrap it: the user is
+  # approving all of it. Control characters are shown as escapes so the
+  # model cannot hide part of the call from the terminal.
+  preview <- .hal_escape_controls(.hal_permission_preview(input))
   if (nzchar(preview)) message(preview)
   ans <- tolower(trimws(ask("Allow this tool call? [y/N]: ")))
   if (ans %in% c("y", "yes")) {
@@ -67,6 +69,21 @@
   paste0(nms, ": ", vapply(input, value_text, character(1)), collapse = "\n")
 }
 
+#' Show control characters as visible escapes (`\x1b`, `\x0d`, ...), keeping
+#' newlines and tabs. Model-supplied text is printed to the terminal before
+#' the user approves it; a carriage return or an escape sequence could
+#' otherwise overwrite or hide part of the command.
+#' @keywords internal
+#' @noRd
+.hal_escape_controls <- function(x) {
+  pattern <- "[\\x{01}-\\x{08}\\x{0B}-\\x{1F}\\x{7F}-\\x{9F}]"
+  m <- gregexpr(pattern, x, perl = TRUE)
+  regmatches(x, m) <- lapply(regmatches(x, m), function(ch) {
+    sprintf("\\x%02x", vapply(ch, utf8ToInt, integer(1)))
+  })
+  x
+}
+
 #' "ask" as a policy function, for the Claude permission_prompt bridge.
 #' @keywords internal
 #' @noRd
@@ -81,7 +98,8 @@
 #' @param policy The client's permission_policy: "auto-allow", "auto-deny",
 #'   "ask", or a function that returns an option id.
 #' @param params The request's `params` (`options`, `toolCall`).
-#' @return An option id.
+#' @return An option id, or `NULL` when no offered option fits (the caller
+#'   then answers with ACP's `cancelled` outcome rather than invent an id).
 #' @keywords internal
 #' @noRd
 .hal_acp_permission_option <- function(policy, params) {
@@ -100,14 +118,19 @@
     i <- c(which(kinds == exact), which(ok))[1]
     if (is.na(i)) NULL else opts[[i]]$optionId
   }
-  reject <- function() pick_once(FALSE) %||% "reject-once"
+  # With no options offered at all, keep the standard id. With options but
+  # no one-time reject among them, return NULL: the caller cancels.
+  reject <- function() {
+    if (!length(opts)) return("reject-once")
+    pick_once(FALSE)
+  }
 
   allow <- if (identical(policy, "auto-deny")) {
     FALSE
   } else if (identical(policy, "ask")) {
     tc <- params$toolCall %||% list()
     .hal_ask_permission(tc$name %||% tc$title %||% tc$kind %||% "(unknown)",
-                        tc$input %||% tc$rawInput %||% tc$arguments)$allow
+                        .hal_acp_tool_details(tc))$allow
   } else {
     TRUE # "auto-allow"
   }
@@ -117,6 +140,17 @@
   # Allowed, but no one-time allow is offered: deny rather than grant a
   # standing permission.
   pick_once(TRUE) %||% reject()
+}
+
+#' What an ACP tool call says it will do: its arguments (under whichever name
+#' the CLI used) and its `content` (text blocks or diffs), when present.
+#' @keywords internal
+#' @noRd
+.hal_acp_tool_details <- function(tc) {
+  args <- tc$input %||% tc$rawInput %||% tc$arguments
+  details <- if (is.list(args)) args else if (!is.null(args)) list(input = args) else list()
+  if (length(tc$content)) details$content <- tc$content
+  details
 }
 
 # ------------------------------------------------------------------------------

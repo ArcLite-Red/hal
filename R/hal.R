@@ -152,6 +152,7 @@ hal <- function(..., model = NULL, use_env = NULL,
   response_text <- tryCatch(
     session$chat$chat(prompt),
     error = function(e) {
+      .hal_rethrow_credential_error(e)
       if (!interactive()) {
         cli::cli_abort(
           "hal: request failed: {e$message}",

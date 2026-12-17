@@ -278,13 +278,35 @@
 #' to scan, and warn, a second time.
 #'
 #' @param text Character string to scan.
-#' @return The text (possibly redacted), with attribute `hal_scanned = TRUE`.
+#' The mark is a private environment compared by identity, not a flag:
+#' `attr(x, "hal_scanned") <- TRUE` on public input does not skip the scan.
+#'
+#' @return The text (possibly redacted), marked as scanned.
 #' @keywords internal
 #' @noRd
 .hal_scan_prompt <- function(text) {
   out <- .hal_scan_outbound(text)
-  attr(out, "hal_scanned") <- TRUE
+  attr(out, "hal_scanned") <- .hal_scanned_mark
   out
+}
+
+.hal_scanned_mark <- new.env(parent = emptyenv())
+
+#' Was `x` marked by `.hal_scan_prompt()`?
+#' @keywords internal
+#' @noRd
+.hal_is_scanned <- function(x) {
+  identical(attr(x, "hal_scanned", exact = TRUE), .hal_scanned_mark)
+}
+
+#' Re-throw a credential error from inside a catch-all error handler, so a
+#' block reaches the caller as `hal_credential_error` instead of being turned
+#' into a transport failure or a quiet `NULL`.
+#' @keywords internal
+#' @noRd
+.hal_rethrow_credential_error <- function(e) {
+  if (inherits(e, "hal_credential_error")) stop(e)
+  invisible()
 }
 
 # ------------------------------------------------------------------------------

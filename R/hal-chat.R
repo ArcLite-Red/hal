@@ -25,8 +25,9 @@
 #'   Applied after the session is created on the first prompt.
 #' @param permission_policy Permission policy for tool calls. One of
 #'   `"auto-allow"` (default), `"auto-deny"`, `"ask"` (asks in the console
-#'   before each tool call; denies when the session is not interactive; on
-#'   claude it needs a `hal()` session, see [hal_configure()]), or a function
+#'   when the backend requests permission; denies when the session is not
+#'   interactive; which calls ask, and the claude limits, are on
+#'   [hal_configure()]), or a function
 #'   receiving `list(backend, tool_name, input)` and returning a string
 #'   containing `"allow"` or `"deny"`. The copilot backend additionally
 #'   accepts functions returning an ACP option id. Ignored if `client` is

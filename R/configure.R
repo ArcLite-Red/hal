@@ -57,9 +57,11 @@
 #' @param permission_policy Character or function; how to handle tool
 #'   permission requests. `"auto-allow"` (default) auto-approves;
 #'   `"auto-deny"` blocks every tool call; `"ask"` asks in the console
-#'   before each tool call and denies when the session is not interactive
-#'   (on the claude backend it needs a `hal()` session, and covers Claude
-#'   Code's own tools, not hal's `eval_r`, which is pre-approved there); a function
+#'   whenever the backend requests permission, and denies when the session
+#'   is not interactive. Which calls request permission depends on the
+#'   backend: on vscode, every tool call; on copilot, the calls the Copilot
+#'   CLI asks about; on claude, Claude Code's own tools, in a `hal()`
+#'   session only (hal's `eval_r` is pre-approved there); a function
 #'   receives `list(backend, tool_name, input)` (copilot adds the full ACP
 #'   params) and returns a decision -- a string containing `"allow"` or
 #'   `"deny"` (vscode/claude), or an ACP option id (copilot). Takes effect

@@ -46,8 +46,9 @@ Applied after the session is created on the first prompt.}
 
 \item{permission_policy}{Permission policy for tool calls. One of
 \code{"auto-allow"} (default), \code{"auto-deny"}, \code{"ask"} (asks in the console
-before each tool call; denies when the session is not interactive; on
-claude it needs a \code{hal()} session, see \code{\link[=hal_configure]{hal_configure()}}), or a function
+when the backend requests permission; denies when the session is not
+interactive; which calls ask, and the claude limits, are on
+\code{\link[=hal_configure]{hal_configure()}}), or a function
 receiving \code{list(backend, tool_name, input)} and returning a string
 containing \code{"allow"} or \code{"deny"}. The copilot backend additionally
 accepts functions returning an ACP option id. Ignored if \code{client} is

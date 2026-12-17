@@ -730,30 +730,34 @@ HalClient <- R6::R6Class(
       private$process$read_output()
     },
 
+    # Answer a session/request_permission request: `selected` with the
+    # option id, or ACP's `cancelled` outcome when `option_id` is NULL.
+    send_permission_outcome = function(req_id, option_id) {
+      outcome <- if (is.null(option_id)) {
+        list(outcome = "cancelled")
+      } else {
+        list(outcome = "selected", optionId = option_id)
+      }
+      private$send_ndjson(jsonlite::toJSON(
+        list(jsonrpc = "2.0", id = req_id, result = list(outcome = outcome)),
+        auto_unbox = TRUE,
+        null = "null"
+      ))
+    },
+
     # Handle a session/request_permission JSON-RPC request from the CLI.
     # Responds with the selected option based on permission_policy.
     handle_permission_request = function(obj) {
       req_id <- obj$id
-      option_id <- .hal_acp_permission_option(private$permission_policy,
-                                              obj$params)
-
-      # Send the response
-      response <- jsonlite::toJSON(
-        list(
-          jsonrpc = "2.0",
-          id = req_id,
-          result = list(
-            outcome = list(
-              outcome = "selected",
-              optionId = option_id
-            )
-          )
-        ),
-        auto_unbox = TRUE,
-        null = "null"
+      # Answer the CLI even if the user interrupts an "ask" prompt (Ctrl+C):
+      # otherwise it keeps waiting on this request and later prompts stall.
+      # The calling handler runs, then the interrupt carries on unwinding.
+      option_id <- withCallingHandlers(
+        .hal_acp_permission_option(private$permission_policy, obj$params),
+        interrupt = function(cnd) private$send_permission_outcome(req_id, NULL)
       )
-
-      private$send_ndjson(response)
+      private$send_permission_outcome(req_id, option_id)
+      option_id <- option_id %||% "cancelled"
 
       # Log what was permitted (tool name + kind)
       tc <- obj$params$toolCall
