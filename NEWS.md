@@ -1,5 +1,9 @@
 # hal (development version)
 
+* Help pages now link to related functions ("Other conversation functions",
+  and so on), grouped as in the reference index, so `?hal_ask` leads to
+  `hal_do()`, `hal_history()` and the rest of its group.
+
 * `permission_policy = "ask"` now asks on the copilot and claude backends,
   as it already did on vscode. Before, copilot treated `"ask"` as
   `"auto-allow"` and ran every tool call without asking, and claude passed

@@ -48,6 +48,7 @@
 #' hal_ask("explain", "the difference between <- and =")
 #' }
 #'
+#' @family conversation functions
 #' @export
 hal_ask <- function(.data, ...) {
   # Detect standalone vs pipe mode
@@ -252,6 +253,7 @@ hal_ask <- function(.data, ...) {
 #' mtcars |> hal_do("normalize mpg", .retries = 0)
 #' }
 #'
+#' @family conversation functions
 #' @export
 hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   caller_env <- parent.frame()

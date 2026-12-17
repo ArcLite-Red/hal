@@ -18,6 +18,7 @@
 #'   \item{`thoughts`}{Character vector of agent thought chunks, or `NULL`.}
 #' }
 #'
+#' @family data objects
 #' @name hal_turn
 #' @return The `print()` method returns `x` invisibly. `hal_turn` objects
 #'   themselves are created internally and returned by [hal_history()].
@@ -87,6 +88,7 @@ print.hal_turn <- function(x, ...) {
 #'   \item{`events`}{List of raw `session/update` events.}
 #' }
 #'
+#' @family data objects
 #' @name hal_response
 #' @return The `print()` method returns `x` invisibly. `hal_response`
 #'   objects are created internally by the transport clients.
@@ -163,6 +165,7 @@ print.hal_response <- function(x, ...) {
 #'   \item{`output`}{Character: output text from the tool.}
 #' }
 #'
+#' @family data objects
 #' @name hal_tool_call
 #' @return The `print()` method returns `x` invisibly; the `format()`
 #'   method returns a character scalar. `hal_tool_call` objects are

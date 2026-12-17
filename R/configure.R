@@ -86,11 +86,35 @@
 #'
 #' @return Invisibly returns a list of changes made.
 #'
+#' @section What the safety settings do not stop:
+#' - **Tool calls run as you, with no sandbox.** `eval_r` runs in your R
+#'   session, and on the copilot and claude backends the CLI's own file and
+#'   shell tools run under your user account. With the default
+#'   `permission_policy = "auto-allow"`, none of them ask first (on claude,
+#'   this is `--permission-mode bypassPermissions`).
+#' - **`eval_denylist` is a guardrail, not a sandbox.** It blocks a call only
+#'   when a denied name is written as the function being called (`system()`,
+#'   `base::system()`). `do.call("system", ...)`, `get("system")()` and
+#'   `eval(parse(text = ...))` reach the same functions, and reading files is
+#'   not blocked.
+#' - **`credential_action` checks only what passes through hal.** It scans
+#'   prompts sent by `hal()`, `hal_ask()`, `hal_do()`, `hal_excel()` and
+#'   `HalChat$chat()`, and `eval_r` output, against a fixed set of key formats
+#'   and the values of common secret environment variables. It misses secrets
+#'   in other formats, text sent with `hal_client()$prompt()`, and whatever
+#'   the CLI's built-in tools read and send.
+#' - **`eval_timeout` can be exceeded.** It uses [setTimeLimit()], which R
+#'   checks only between interpreter steps, so a long call into compiled code
+#'   can run past it.
+#' - **For containment, isolate the session.** Run hal in a virtual machine,
+#'   container or separate account that holds none of your credentials.
+#'
 #' @examples
 #' hal_configure(stream = FALSE, do_retries = 1, quiet = TRUE)
 #' hal_config()$stream
 #' # unset again to restore the defaults
 #' options(hal.stream = NULL, hal.do_retries = NULL)
+#' @family configuration functions
 #' @export
 hal_configure <- function(
     use_colors        = NULL,
@@ -300,6 +324,7 @@ hal_configure <- function(
 #' cfg <- hal_config()
 #' cfg$backend
 #' cfg$eval_timeout
+#' @family configuration functions
 #' @export
 hal_config <- function() {
   list(

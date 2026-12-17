@@ -173,6 +173,7 @@
 #' hal_reset()               # fresh session on the same backend
 #' hal_reset(mode = "plan")  # restart in plan mode (copilot backend)
 #' }
+#' @family conversation functions
 #' @export
 hal_reset <- function(mode = NULL) {
   .hal_initialize(mode = mode, force = TRUE)

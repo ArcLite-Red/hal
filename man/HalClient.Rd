@@ -29,7 +29,11 @@ client$stop()
 \seealso{
 \link{HalChat} for the high-level chat interface,
 \code{\link[=hal_available]{hal_available()}} to check CLI availability.
+
+Other client functions:
+\code{\link[=hal_client]{hal_client()}}
 }
+\concept{client functions}
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{

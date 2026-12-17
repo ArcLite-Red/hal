@@ -17,3 +17,8 @@ cfg <- hal_config()
 cfg$backend
 cfg$eval_timeout
 }
+\seealso{
+Other configuration functions:
+\code{\link[=hal_configure]{hal_configure()}}
+}
+\concept{configuration functions}

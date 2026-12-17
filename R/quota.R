@@ -29,6 +29,7 @@
 #' hal_quota()
 #' }
 #'
+#' @family conversation functions
 #' @export
 hal_quota <- function() {
   backend <- .hal_backend()

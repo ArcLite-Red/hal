@@ -39,4 +39,9 @@ history.
 
 \seealso{
 \link{hal_turn}, \link{hal_response}
+
+Other data objects:
+\code{\link[=hal_response]{hal_response()}},
+\code{\link{hal_turn}}
 }
+\concept{data objects}

@@ -15,3 +15,12 @@ List Registered Tools
 \examples{
 hal_tools()  # character(0) when no session is active
 }
+\seealso{
+Other custom tool functions:
+\code{\link[=hal_register_package_tools]{hal_register_package_tools()}},
+\code{\link[=hal_register_tool]{hal_register_tool()}},
+\code{\link[=hal_register_tool_specs]{hal_register_tool_specs()}},
+\code{\link[=hal_register_tools]{hal_register_tools()}},
+\code{\link[=hal_tool]{hal_tool()}}
+}
+\concept{custom tool functions}

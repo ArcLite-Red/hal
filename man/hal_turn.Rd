@@ -32,4 +32,9 @@ returned by \code{\link[=hal_history]{hal_history()}} and tracked internally by 
 
 \seealso{
 \code{\link[=hal_history]{hal_history()}}, \link{hal_response}, \link{hal_tool_call}
+
+Other data objects:
+\code{\link[=hal_response]{hal_response()}},
+\code{\link[=hal_tool_call]{hal_tool_call()}}
 }
+\concept{data objects}

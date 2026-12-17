@@ -31,3 +31,12 @@ hal_register_package_tools("dplyr",
 )
 }
 }
+\seealso{
+Other custom tool functions:
+\code{\link[=hal_register_tool]{hal_register_tool()}},
+\code{\link[=hal_register_tool_specs]{hal_register_tool_specs()}},
+\code{\link[=hal_register_tools]{hal_register_tools()}},
+\code{\link[=hal_tool]{hal_tool()}},
+\code{\link[=hal_tools]{hal_tools()}}
+}
+\concept{custom tool functions}

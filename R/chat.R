@@ -28,6 +28,7 @@
 #'
 #' @return An [R6][R6::R6Class] object of class `HalChat`. Methods return
 #'   values as documented per method; construct with `HalChat$new()`.
+#' @family chat functions
 #' @export
 HalChat <- R6::R6Class(
   "HalChat",

@@ -25,3 +25,14 @@ hal_quota()
 }
 
 }
+\seealso{
+Other conversation functions:
+\code{\link[=hal]{hal()}},
+\code{\link[=hal_ask]{hal_ask()}},
+\code{\link[=hal_do]{hal_do()}},
+\code{\link[=hal_history]{hal_history()}},
+\code{\link[=hal_plan]{hal_plan()}},
+\code{\link[=hal_reset]{hal_reset()}},
+\code{\link[=hal_usage]{hal_usage()}}
+}
+\concept{conversation functions}

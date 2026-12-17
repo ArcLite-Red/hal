@@ -38,3 +38,14 @@ hal_history(role = "user", n = 5)  # last five user prompts
 hal_history(pattern = "ggplot")    # turns mentioning ggplot
 }
 }
+\seealso{
+Other conversation functions:
+\code{\link[=hal]{hal()}},
+\code{\link[=hal_ask]{hal_ask()}},
+\code{\link[=hal_do]{hal_do()}},
+\code{\link[=hal_plan]{hal_plan()}},
+\code{\link[=hal_quota]{hal_quota()}},
+\code{\link[=hal_reset]{hal_reset()}},
+\code{\link[=hal_usage]{hal_usage()}}
+}
+\concept{conversation functions}

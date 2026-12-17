@@ -38,6 +38,7 @@
 #'
 #' @seealso [hal_models()], [hal_client()], [hal_available()]
 #'
+#' @family chat functions
 #' @export
 #' @examples
 #' \dontrun{

@@ -141,8 +141,9 @@ an export.
 ### Adding an export
 
 `pkgdown::build_reference_index()` fails when an exported topic is missing
-from `_pkgdown.yml`, and neither the test suite nor `R CMD check` notices.
-After adding an `@export`:
+from `_pkgdown.yml`. `R CMD check` does not notice, but
+`tests/testthat/test-pkgdown-index.R` does, and `test-docs-intent.R` checks
+that each `@family` matches its section. After adding an `@export`:
 
 1. `roxygen2::roxygenise()`.
 2. Add the topic to the right `reference:` section of `_pkgdown.yml`.

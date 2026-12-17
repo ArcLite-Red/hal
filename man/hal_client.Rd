@@ -57,4 +57,8 @@ client$stop()
 }
 \seealso{
 \code{\link[=hal_chat]{hal_chat()}}, \code{\link[=hal_available]{hal_available()}}
+
+Other client functions:
+\code{\link{HalClient}}
 }
+\concept{client functions}

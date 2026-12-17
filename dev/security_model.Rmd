@@ -17,6 +17,11 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 > `dev/` so it ships in the source repo but does **not** appear on the public
 > pkgdown site. Move it into `vignettes/` (and add it to `_pkgdown.yml`) to
 > publish.
+>
+> The user-facing limits (no sandbox, denylist bypass, what the credential
+> scan covers, the timeout) are on `?hal_configure`, section "What the safety
+> settings do not stop". That page is what `hal_help` serves; keep it current
+> and point to it from here rather than restating it.
 
 # 1. What hal is, in security terms
 
