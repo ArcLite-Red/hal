@@ -251,24 +251,62 @@
         "hal governance: {detail}",
         "x" = "Transmission blocked.",
         "i" = "Review your data before sending to an LLM API."
-      )),
+      ), class = c("hal_credential_error", "hal_error")),
       "redact" = {
         cli::cli_warn(c(
           "hal governance: {detail}",
           "i" = "Credentials have been redacted."
-        ))
+        ), class = c("hal_credential_warning", "hal_warning"))
         return(result$cleaned)
       },
       "warn" = {
         cli::cli_warn(c(
           "hal governance: {detail}",
           "i" = "Consider using {.code hal_configure(credential_action = 'redact')}."
-        ))
+        ), class = c("hal_credential_warning", "hal_warning"))
       }
     )
   }
 
   text
+}
+
+#' Scan a prompt and mark it as scanned
+#'
+#' For callers that scan before `HalChat$chat()` (to fail before a worker
+#' starts, or outside their own error handling). The mark tells `$chat()` not
+#' to scan, and warn, a second time.
+#'
+#' @param text Character string to scan.
+#' The mark is a private environment compared by identity, not a flag:
+#' `attr(x, "hal_scanned") <- TRUE` on public input does not skip the scan.
+#'
+#' @return The text (possibly redacted), marked as scanned.
+#' @keywords internal
+#' @noRd
+.hal_scan_prompt <- function(text) {
+  out <- .hal_scan_outbound(text)
+  attr(out, "hal_scanned") <- .hal_scanned_mark
+  out
+}
+
+.hal_scanned_mark <- new.env(parent = emptyenv())
+
+#' Was `x` marked by `.hal_scan_prompt()`?
+#' @keywords internal
+#' @noRd
+.hal_is_scanned <- function(x) {
+  identical(attr(x, "hal_scanned", exact = TRUE), .hal_scanned_mark)
+}
+
+#' Re-throw a credential error from inside a catch-all error handler, so a
+#' block reaches the caller as `hal_credential_error` instead of being turned
+#' into a transport failure or a quiet `NULL`.
+#' @keywords internal
+#' @noRd
+.hal_rethrow_credential_error <- function(e) {
+  if (inherits(e, "hal_credential_error")) stop(e)
+  invisible()
 }
 
 # ------------------------------------------------------------------------------

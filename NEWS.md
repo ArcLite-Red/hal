@@ -1,5 +1,34 @@
 # hal (development version)
 
+* `permission_policy = "ask"` now asks on the copilot and claude backends,
+  as it already did on vscode. Before, copilot treated `"ask"` as
+  `"auto-allow"` and ran every tool call without asking, and claude passed
+  it on as `--permission-mode ask`, which Claude Code does not accept. hal
+  asks whenever the backend requests permission: on copilot, for the calls
+  the Copilot CLI asks about; on claude, for Claude Code's own tools, in a
+  `hal()` session (hal's `eval_r` is pre-approved there). In a
+  non-interactive session `"ask"` denies. The prompt shows the tool call in
+  full (it was cut at 200 characters), on stderr so `suppressMessages()`
+  cannot hide it, with control, invisible and text-direction characters shown as
+  escapes so they cannot hide or reorder part of it; time spent answering no longer
+  counts toward the prompt timeout; and Ctrl+C at the prompt cancels the
+  request instead of leaving the CLI waiting.
+
+* On copilot, hal now answers permission requests with a one-time option
+  ("allow once" / "reject once") under every policy, and cancels the
+  request when none is offered. It could pick "allow always", turning one
+  decision into a standing permission. A copilot policy function that
+  errors or returns no option id now denies, as on vscode and claude;
+  before, the error left the CLI waiting on the request.
+
+* `HalChat$chat()` (and so `hal_chat()`) now checks the message, and the
+  system prompt sent with the first message, for credentials per
+  `credential_action` before sending them. Both used to go unchecked.
+  Credential warnings and errors now carry the classes
+  `hal_credential_warning` and `hal_credential_error`, and a blocked
+  prompt reaches the caller of `hal()`, `hal_do()` or `hal_excel()` as
+  `hal_credential_error` rather than as a transport failure.
+
 * Claude backend: long prompts no longer fail at launch. The prompt was
   passed to `claude -p` as a command-line argument, which runs into OS
   limits (about 32,000 characters for the whole command line on Windows,

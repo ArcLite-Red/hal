@@ -267,3 +267,340 @@ test_that("HalClientClaude process_ipc dispatches kind=permission", {
   )
   expect_equal(resp$result, '{"behavior":"deny"}')
 })
+
+# ------------------------------------------------------------------------------
+# permission_policy = "ask"
+# ------------------------------------------------------------------------------
+
+test_that("ask denies when the session is not interactive", {
+  d <- hal:::.hal_ask_permission("Edit", list(path = "a.R"),
+                                 is_interactive = FALSE,
+                                 ask = function(q) stop("must not ask"))
+  expect_false(d$allow)
+  expect_match(d$reason, "non-interactive")
+})
+
+test_that("ask allows only on an explicit yes", {
+  ask_with <- function(answer) {
+    hal:::.hal_ask_permission(
+      "eval_r", list(code = "1 + 1"),
+      is_interactive = TRUE, ask = function(q) answer, show = function(text) NULL
+    )
+  }
+  expect_true(ask_with("y")$allow)
+  expect_true(ask_with(" YES ")$allow)
+  expect_false(ask_with("n")$allow)
+  expect_false(ask_with("")$allow)
+  expect_identical(ask_with("")$reason, "user denied at prompt")
+})
+
+test_that("ask shows the tool name and a preview of its input", {
+  shown <- character()
+  hal:::.hal_ask_permission("eval_r", list(code = "sum(1:3)"),
+                            is_interactive = TRUE, ask = function(q) "n",
+                            show = function(text) shown <<- c(shown, text))
+  expect_match(shown[1], "eval_r", fixed = TRUE)
+  expect_match(shown[2], "sum(1:3)", fixed = TRUE)
+})
+
+test_that("suppressMessages() does not hide what is being approved", {
+  # Regression: the details were messages, so suppressMessages() hid them
+  # while readline() still asked for approval.
+  out <- capture.output(
+    suppressMessages(hal:::.hal_ask_permission(
+      "Bash", list(command = "rm -rf ~/x"),
+      is_interactive = TRUE, ask = function(q) "n"
+    )),
+    type = "message"
+  )
+  expect_true(any(grepl("rm -rf ~/x", out, fixed = TRUE)))
+  expect_true(any(grepl("Tool call requested: Bash", out, fixed = TRUE)))
+})
+
+test_that(".hal_ask_policy maps the answer to allow or deny", {
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = TRUE, reason = ""))
+  expect_identical(hal:::.hal_ask_policy(list(tool_name = "Bash", input = list())), "allow")
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = FALSE, reason = "x"))
+  expect_identical(hal:::.hal_ask_policy(list(tool_name = "Bash", input = list())), "deny")
+})
+
+# ------------------------------------------------------------------------------
+# Copilot (ACP) option choice
+# ------------------------------------------------------------------------------
+
+acp_params <- list(
+  options = list(
+    list(optionId = "allow-once", kind = "allow_once"),
+    list(optionId = "reject-once", kind = "reject_once")
+  ),
+  toolCall = list(title = "edit test.R", kind = "edit",
+                  rawInput = list(path = "test.R"))
+)
+
+test_that("ACP option: auto-allow picks allow, auto-deny picks reject", {
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", acp_params), "allow-once")
+  expect_identical(hal:::.hal_acp_permission_option("auto-deny", acp_params), "reject-once")
+})
+
+test_that("ACP option: ask no longer falls through to allow", {
+  # Regression: "ask" used to hit the auto-allow default on copilot, so every
+  # tool call ran without a prompt, whatever the answer. The answer is mocked
+  # so the test never reaches readline() in an interactive console.
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = FALSE, reason = "x"))
+  expect_identical(hal:::.hal_acp_permission_option("ask", acp_params), "reject-once")
+})
+
+test_that("ACP option: ask follows the user's answer and passes the tool call", {
+  seen <- NULL
+  local_mocked_bindings(.hal_ask_permission = function(tool_name, input, ...) {
+    seen <<- list(tool_name = tool_name, input = input)
+    list(allow = TRUE, reason = "")
+  })
+  expect_identical(hal:::.hal_acp_permission_option("ask", acp_params), "allow-once")
+  expect_identical(seen$tool_name, "edit test.R")
+  expect_identical(seen$input, list(path = "test.R"))
+})
+
+test_that("ACP option: function policies return their own option id", {
+  expect_identical(
+    hal:::.hal_acp_permission_option(function(p) "custom-id", acp_params),
+    "custom-id"
+  )
+})
+
+test_that("ACP option: falls back to standard ids when options are missing", {
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", list()), "allow-once")
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = FALSE, reason = "x"))
+  expect_identical(hal:::.hal_acp_permission_option("ask", list()), "reject-once")
+})
+
+# ------------------------------------------------------------------------------
+# Review fixes (PR #10)
+# ------------------------------------------------------------------------------
+
+test_that("the ask preview shows every argument in full", {
+  # Regression: the preview cut at 200 characters and kept only the first
+  # value of each argument, so a user could approve what they never saw.
+  long_cmd <- paste(c("echo start", rep("x", 300), "rm -rf ~/important"), collapse = " ")
+  p <- hal:::.hal_permission_preview(list(
+    command = long_cmd,
+    paths = c("a.R", "b.R"),
+    edit = list(old = "x", new = "y")
+  ))
+  expect_match(p, "rm -rf ~/important", fixed = TRUE)
+  expect_match(p, "b.R", fixed = TRUE)
+  expect_match(p, "\"new\": \"y\"", fixed = TRUE)
+  expect_identical(hal:::.hal_permission_preview(NULL), "")
+})
+
+test_that("ACP option: never picks an 'always' option, for any policy", {
+  # Regression: the first option whose kind contained "allow" won, so a
+  # one-time yes could select allow_always.
+  always_first <- list(options = list(
+    list(optionId = "aa", kind = "allow_always"),
+    list(optionId = "ao", kind = "allow_once"),
+    list(optionId = "ra", kind = "reject_always"),
+    list(optionId = "ro", kind = "reject_once")
+  ))
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", always_first), "ao")
+  expect_identical(hal:::.hal_acp_permission_option("auto-deny", always_first), "ro")
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = TRUE, reason = ""))
+  expect_identical(hal:::.hal_acp_permission_option("ask", always_first), "ao")
+})
+
+test_that("ACP option: denies when only a standing allow is offered", {
+  only_always <- list(options = list(
+    list(optionId = "aa", kind = "allow_always"),
+    list(optionId = "ro", kind = "reject_once")
+  ))
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", only_always), "ro")
+})
+
+test_that("the Claude permission bridge waits far longer than an eval", {
+  # Regression: permission requests shared the 60 s eval deadline, so a user
+  # still reading an "ask" prompt had their answer discarded.
+  paths <- hal:::build_mcp_script(list())
+  withr::defer(unlink(unlist(paths[c("script_path", "tools_path")])))
+  src <- readLines(paths$script_path)
+  expect_true(any(grepl('"perm", wait = 600)', src, fixed = TRUE)))
+  expect_true(any(grepl('ipc_request(list(kind = "eval", code = code), "eval")', src, fixed = TRUE)))
+})
+
+# ------------------------------------------------------------------------------
+# Review fixes, second round (PR #10)
+# ------------------------------------------------------------------------------
+
+test_that("control characters in a tool call are shown as escapes", {
+  # Regression: model-supplied text went to the terminal raw, so a carriage
+  # return or escape sequence could hide part of the command being approved.
+  hidden <- "rm -rf ~/x\r\033[2Kls"
+  esc <- hal:::.hal_escape_controls(hidden)
+  expect_identical(esc, "rm -rf ~/x\\x0d\\x1b[2Kls")
+  expect_identical(hal:::.hal_escape_controls("a\nb\tc"), "a\nb\tc")
+
+  shown <- character()
+  hal:::.hal_ask_permission("Bash\r", list(command = hidden),
+                            is_interactive = TRUE, ask = function(q) "n",
+                            show = function(text) shown <<- c(shown, text))
+  expect_identical(shown[1], "Tool call requested: Bash\\x0d")
+  expect_match(shown[2], "rm -rf ~/x\\x0d\\x1b[2Kls", fixed = TRUE)
+})
+
+test_that("Unicode direction controls are shown as escapes", {
+  # Regression: U+202E and friends reached the display raw and could reorder
+  # how a command reads in a bidi-aware console.
+  rlo <- intToUtf8(0x202E)
+  expect_identical(hal:::.hal_escape_controls(paste0("rm ", rlo, "fdp.exe")),
+                   "rm \\u{202E}fdp.exe")
+  for (cp in c(0x061C, 0x200E, 0x200F, 0x202A, 0x2066, 0x2069)) {
+    expect_match(hal:::.hal_escape_controls(intToUtf8(cp)),
+                 sprintf("\\u{%04X}", cp), fixed = TRUE)
+  }
+  # Ordinary non-ASCII text is left alone.
+  expect_identical(hal:::.hal_escape_controls("café"), "café")
+})
+
+test_that("ask shows an ACP tool call's content when it has no arguments", {
+  # Regression: with no input/rawInput/arguments, only the title was shown,
+  # though toolCall$content can carry the diff.
+  seen <- NULL
+  local_mocked_bindings(.hal_ask_permission = function(tool_name, input, ...) {
+    seen <<- input
+    list(allow = FALSE, reason = "x")
+  })
+  diff <- list(list(type = "diff", path = "a.R", oldText = "x", newText = "y"))
+  hal:::.hal_acp_permission_option("ask", list(
+    options = acp_params$options,
+    toolCall = list(title = "Edit a.R", content = diff)
+  ))
+  expect_identical(seen[["toolCall$content"]], diff)
+  expect_match(hal:::.hal_permission_preview(seen), "newText", fixed = TRUE)
+})
+
+test_that("ACP display content never replaces a `content` argument", {
+  # Regression: details$content <- toolCall$content overwrote an argument
+  # called content (a file body), hiding it from the preview.
+  d <- hal:::.hal_acp_tool_details(list(
+    rawInput = list(path = "a.R", content = "the file body"),
+    content = list(list(type = "content", content = list(type = "text", text = "Write a.R")))
+  ))
+  expect_identical(d$content, "the file body")
+  expect_false(is.null(d[["toolCall$content"]]))
+  p <- hal:::.hal_permission_preview(d)
+  expect_match(p, "the file body", fixed = TRUE)
+  expect_match(p, "Write a.R", fixed = TRUE)
+})
+
+test_that("ACP option: NULL (cancel) when no one-time option fits", {
+  # Regression: a denial with only reject_always on offer sent the invented
+  # id "reject-once", which was not among the offered options.
+  only_always <- list(options = list(
+    list(optionId = "aa", kind = "allow_always"),
+    list(optionId = "ra", kind = "reject_always")
+  ))
+  expect_null(hal:::.hal_acp_permission_option("auto-deny", only_always))
+  expect_null(hal:::.hal_acp_permission_option("auto-allow", only_always))
+})
+
+test_that("an interrupt at the ask prompt still answers the CLI, with cancelled", {
+  # Regression: Ctrl+C unwound before the response was sent, leaving the
+  # Copilot CLI waiting on the request.
+  local_mocked_bindings(find_hal_cli = function(...) list(command = "fake", prefix_args = character()))
+  sent <- character()
+  client <- HalClient$new(permission_policy = "ask", quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(write_input = function(x) sent <<- c(sent, trimws(x)))
+  local_mocked_bindings(.hal_ask_permission = function(...) rlang::interrupt())
+
+  req <- list(id = 7L, method = "session/request_permission",
+              params = list(options = acp_params$options,
+                            toolCall = list(title = "edit test.R")))
+  caught <- tryCatch(priv$handle_permission_request(req),
+                     interrupt = function(cnd) "interrupted")
+  expect_identical(caught, "interrupted")
+  expect_length(sent, 1)
+  msg <- jsonlite::fromJSON(sent, simplifyVector = FALSE)
+  expect_identical(msg$id, 7L)
+  expect_identical(msg$result$outcome$outcome, "cancelled")
+})
+
+test_that("a NULL option is sent as ACP's cancelled outcome", {
+  local_mocked_bindings(find_hal_cli = function(...) list(command = "fake", prefix_args = character()))
+  sent <- character()
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(write_input = function(x) sent <<- c(sent, trimws(x)))
+  priv$send_permission_outcome(3L, NULL)
+  priv$send_permission_outcome(4L, "ao")
+  out <- lapply(sent, jsonlite::fromJSON, simplifyVector = FALSE)
+  expect_identical(out[[1]]$result$outcome, list(outcome = "cancelled"))
+  expect_identical(out[[2]]$result$outcome,
+                   list(outcome = "selected", optionId = "ao"))
+})
+
+# ------------------------------------------------------------------------------
+# /code-review fixes (PR #10)
+# ------------------------------------------------------------------------------
+
+test_that("ACP option: a function policy that errors or returns no id denies", {
+  # Regression: an error escaped handle_permission_request before any
+  # answer was sent, leaving the Copilot CLI waiting on the request.
+  expect_warning(
+    id <- hal:::.hal_acp_permission_option(function(p) stop("boom"), acp_params),
+    "boom"
+  )
+  expect_identical(id, "reject-once")
+  expect_identical(hal:::.hal_acp_permission_option(function(p) NULL, acp_params),
+                   "reject-once")
+  expect_identical(hal:::.hal_acp_permission_option(function(p) list("x"), acp_params),
+                   "reject-once")
+})
+
+test_that("bytes that are not valid UTF-8 are escaped, not passed through", {
+  # Regression: invalid UTF-8 returned the string unchanged, so an escape
+  # sequence beside a bad byte reached the terminal raw.
+  s <- rawToChar(as.raw(c(0x61, 0xff, 0x1b, 0x5b, 0x32, 0x4b, 0x0d, 0x62)))
+  Encoding(s) <- "UTF-8"
+  out <- hal:::.hal_escape_controls(s)
+  expect_false(grepl("\033", out, fixed = TRUE))
+  expect_false(grepl("\r", out, fixed = TRUE))
+  expect_match(out, "<ff>", fixed = TRUE)
+  expect_match(out, "\\x1b[2K\\x0db", fixed = TRUE)
+})
+
+test_that("invisible format characters are shown as escapes", {
+  for (cp in c(0x00AD, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x2028,
+               0x2029, 0xE0041)) {
+    out <- hal:::.hal_escape_controls(paste0("a", intToUtf8(cp), "b"))
+    expect_identical(
+      out,
+      paste0("a", if (cp > 0xFF) sprintf("\\u{%04X}", cp) else sprintf("\\x%02x", cp), "b"),
+      info = sprintf("U+%04X", cp)
+    )
+  }
+})
+
+test_that("the permission log names the call the way the prompt does", {
+  # Regression: the log parsed the tool call separately, falling back to ""
+  # where the prompt fell back to the kind, so a call with no name or title
+  # was logged as just "Permission: allow-once".
+  local_mocked_bindings(find_hal_cli = function(...) list(command = "fake", prefix_args = character()))
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(write_input = function(x) invisible(NULL))
+  req <- list(id = 1L, method = "session/request_permission",
+              params = list(options = acp_params$options,
+                            toolCall = list(kind = "edit",
+                                            rawInput = list(path = "a\rb"))))
+  msgs <- character()
+  withCallingHandlers(
+    priv$handle_permission_request(req),
+    message = function(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+  log <- paste(msgs, collapse = "\n")
+  expect_match(log, "Permission: edit [allow-once]", fixed = TRUE)
+  expect_match(log, "path: a\\x0db", fixed = TRUE)
+})

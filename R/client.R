@@ -631,6 +631,8 @@ HalClient <- R6::R6Class(
             if (identical(obj$method, "session/request_permission") &&
                 !is.null(obj$id)) {
               private$handle_permission_request(obj)
+              # Time spent answering an "ask" prompt is not the CLI stalling.
+              deadline <- Sys.time() + timeout
               next
             }
 
@@ -728,97 +730,66 @@ HalClient <- R6::R6Class(
       private$process$read_output()
     },
 
+    # Answer a session/request_permission request: `selected` with the
+    # option id, or ACP's `cancelled` outcome when `option_id` is NULL.
+    send_permission_outcome = function(req_id, option_id) {
+      outcome <- if (is.null(option_id)) {
+        list(outcome = "cancelled")
+      } else {
+        list(outcome = "selected", optionId = option_id)
+      }
+      private$send_ndjson(jsonlite::toJSON(
+        list(jsonrpc = "2.0", id = req_id, result = list(outcome = outcome)),
+        auto_unbox = TRUE,
+        null = "null"
+      ))
+    },
+
     # Handle a session/request_permission JSON-RPC request from the CLI.
     # Responds with the selected option based on permission_policy.
     handle_permission_request = function(obj) {
       req_id <- obj$id
-      options <- obj$params$options %||% list()
-
-      # Determine which option to select
-      policy <- private$permission_policy
-      if (is.function(policy)) {
-        option_id <- policy(obj$params)
-      } else if (identical(policy, "auto-deny")) {
-        # Find a reject option
-        option_id <- NULL
-        for (opt in options) {
-          if (grepl("reject|deny", opt$kind %||% "", ignore.case = TRUE)) {
-            option_id <- opt$optionId
-            break
-          }
-        }
-        option_id <- option_id %||% "reject-once"
-      } else {
-        # Default: auto-allow -- find an allow option
-        option_id <- NULL
-        for (opt in options) {
-          if (grepl("allow", opt$kind %||% "", ignore.case = TRUE)) {
-            option_id <- opt$optionId
-            break
-          }
-        }
-        option_id <- option_id %||% "allow-once"
-      }
-
-      # Send the response
-      response <- jsonlite::toJSON(
-        list(
-          jsonrpc = "2.0",
-          id = req_id,
-          result = list(
-            outcome = list(
-              outcome = "selected",
-              optionId = option_id
-            )
-          )
-        ),
-        auto_unbox = TRUE,
-        null = "null"
+      # Answer the CLI even if the user interrupts an "ask" prompt (Ctrl+C):
+      # otherwise it keeps waiting on this request and later prompts stall.
+      # The calling handler runs, then the interrupt carries on unwinding.
+      option_id <- withCallingHandlers(
+        .hal_acp_permission_option(private$permission_policy, obj$params),
+        interrupt = function(cnd) private$send_permission_outcome(req_id, NULL)
       )
+      private$send_permission_outcome(req_id, option_id)
+      option_id <- option_id %||% "cancelled"
 
-      private$send_ndjson(response)
-
-      # Log what was permitted (tool name + kind)
-      tc <- obj$params$toolCall
-      tool_name <- tc$name %||% tc$title %||% ""
-      tool_kind <- obj$params$permissionRequest$kind %||%
-        tc$kind %||% ""
-      # "other" is uninformative (default for MCP tools), skip it
-      if (identical(tool_kind, "other")) tool_kind <- ""
-
-      # Extract the tool input (e.g., the R code being executed)
-      tool_input <- tc$input %||% tc$rawInput %||% tc$arguments %||% ""
-      if (is.list(tool_input)) {
-        # For eval_r, input is list(code = "..."); extract the code
-        tool_input <- tool_input$code %||%
-          paste(names(tool_input), unlist(tool_input),
-                sep = ": ", collapse = ", ")
-      }
-      if (is.character(tool_input) && nzchar(tool_input)) {
-        # Truncate long inputs for display
-        display_input <- if (nchar(tool_input) > 120) {
-          paste0(substr(tool_input, 1, 117), "...")
-        } else {
-          tool_input
-        }
+      # Log what was decided. Name and input come from the same helpers the
+      # "ask" prompt uses, so the log names the call the user approved.
+      tc <- obj$params$toolCall %||% list()
+      tool_name <- .hal_escape_controls(.hal_acp_tool_name(tc))
+      tool_kind <- obj$params$permissionRequest$kind %||% tc$kind %||% ""
+      # "other" is uninformative (default for MCP tools), skip it; so is a
+      # kind the name already fell back to.
+      if (tool_kind %in% c("other", tool_name)) tool_kind <- ""
+      label <- if (nzchar(tool_kind)) {
+        paste0(tool_name, " (", tool_kind, ")")
       } else {
-        display_input <- NULL
+        tool_name
       }
 
-      if (nzchar(tool_name)) {
-        label <- if (nzchar(tool_kind)) {
-          paste0(tool_name, " (", tool_kind, ")")
-        } else {
-          tool_name
-        }
-        if (!is.null(display_input)) {
-          cli::cli_inform(c("i" = "Permission: {label} [{option_id}]",
-                            " " = "  {display_input}"))
-        } else {
-          cli::cli_inform(c("i" = "Permission: {label} [{option_id}]"))
-        }
+      # One line of the input for the log (the prompt shows it in full).
+      details <- .hal_acp_tool_details(tc)
+      display_input <- if (!is.null(details$code)) {
+        as.character(details$code)[1]
       } else {
-        cli::cli_inform(c("i" = "Permission: {option_id}"))
+        .hal_permission_preview(details)
+      }
+      display_input <- .hal_escape_controls(gsub("\\s*\n\\s*", " ", display_input))
+      if (nchar(display_input) > 120) {
+        display_input <- paste0(substr(display_input, 1, 117), "...")
+      }
+
+      if (nzchar(display_input)) {
+        cli::cli_inform(c("i" = "Permission: {label} [{option_id}]",
+                          " " = "  {display_input}"))
+      } else {
+        cli::cli_inform(c("i" = "Permission: {label} [{option_id}]"))
       }
     },
 

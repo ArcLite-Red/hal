@@ -314,3 +314,14 @@ test_that("a failure while preparing the prompt leaves nothing pending", {
   after <- list.files(tempdir(), pattern = "^hal_prompt_")
   expect_length(setdiff(after, before), 0L)
 })
+
+test_that("permission_args routes ask through the permission_prompt tool", {
+  # Regression: "ask" used to pass through as `--permission-mode ask`, which
+  # is not a Claude Code permission mode.
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  args <- client$.__enclos_env__$private$permission_args()
+  expect_identical(args, c(
+    "--permission-prompt-tool", "mcp__r-tools__permission_prompt",
+    "--permission-mode", "default"
+  ))
+})

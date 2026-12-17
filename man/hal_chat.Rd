@@ -45,8 +45,10 @@ Called for each \code{agent_thought_chunk} as it arrives.}
 Applied after the session is created on the first prompt.}
 
 \item{permission_policy}{Permission policy for tool calls. One of
-\code{"auto-allow"} (default), \code{"auto-deny"}, \code{"ask"} (interactive prompt;
-denies in non-interactive sessions; vscode backend only), or a function
+\code{"auto-allow"} (default), \code{"auto-deny"}, \code{"ask"} (asks in the console
+when the backend requests permission; denies when the session is not
+interactive; which calls ask, and the claude limits, are on
+\code{\link[=hal_configure]{hal_configure()}}), or a function
 receiving \code{list(backend, tool_name, input)} and returning a string
 containing \code{"allow"} or \code{"deny"}. The copilot backend additionally
 accepts functions returning an ACP option id. Ignored if \code{client} is

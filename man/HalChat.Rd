@@ -89,7 +89,8 @@ If \code{NULL}, uses the server default.}
       \item{\code{mode}}{Session mode: \code{"agent"} (default), \code{"plan"}, or \code{"autopilot"}.
 Applied after the session is created on the first prompt.}
       \item{\code{permission_policy}}{Permission policy for the agent: \code{"auto-allow"},
-\code{"auto-deny"}, or a custom function. Ignored if \code{client} is provided.}
+\code{"auto-deny"}, \code{"ask"}, or a custom function; see \code{\link[=hal_configure]{hal_configure()}}.
+Ignored if \code{client} is provided.}
       \item{\code{quiet}}{Logical; suppress informational messages (default: FALSE).}
     }
     \if{html}{\out{</div>}}
@@ -100,7 +101,9 @@ Applied after the session is created on the first prompt.}
 \if{html}{\out{<a id="method-HalChat-chat"></a>}}
 \if{latex}{\out{\hypertarget{method-HalChat-chat}{}}}
 \subsection{\code{HalChat$chat()}}{
-  Send a message and get a response.
+  Send a message and get a response. The message is first
+checked for credentials and handled per \code{credential_action} (see
+\code{\link[=hal_configure]{hal_configure()}}): warned about, redacted, or blocked.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalChat$chat(..., timeout = NULL)}

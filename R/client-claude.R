@@ -34,7 +34,8 @@ HalClientClaude <- R6::R6Class(
     #'   or `"default"` for Claude's normal policy. Function policies route
     #'   through the `permission_prompt` MCP bridge — Claude calls our tool
     #'   on every write/shell, and the tool round-trips back to the parent
-    #'   R session via IPC to invoke the user's policy function.
+    #'   R session via IPC to invoke the user's policy function. `"ask"`
+    #'   takes the same route, prompting in the console.
     #' @param on_text Callback: `function(chunk)` for each text delta.
     #' @param on_tool_call Callback: `function(tool_call)` for tool_use blocks.
     #' @param on_thought Callback: `function(chunk)` for thinking blocks.
@@ -382,7 +383,9 @@ HalClientClaude <- R6::R6Class(
     # back into the parent R session via our MCP `permission_prompt` tool).
     permission_args = function() {
       p <- private$permission_policy
-      if (is.function(p)) {
+      # "ask" is not a Claude permission mode: it runs as a policy function
+      # (.hal_ask_policy) through the same prompt-tool bridge.
+      if (is.function(p) || identical(p, "ask")) {
         # Tool name is namespaced by the MCP server name `r-tools`.
         return(c(
           "--permission-prompt-tool", "mcp__r-tools__permission_prompt",

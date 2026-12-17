@@ -11,7 +11,9 @@
 #'   `PATH` and common install locations.
 #' @param permission_policy How to handle tool permission requests:
 #'   `"auto-allow"` (default) auto-approves, `"auto-deny"` auto-denies,
-#'   `"ask"` prompts interactively (vscode backend only), or a function
+#'   `"ask"` asks in the console when the backend requests permission
+#'   (denies when the session is not interactive; which calls ask, and the
+#'   claude limits, are on [hal_configure()]), or a function
 #'   receiving permission params. The function returns an ACP option id
 #'   on copilot, or a string containing `"allow"`/`"deny"` on
 #'   vscode/claude.

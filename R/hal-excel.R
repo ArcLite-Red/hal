@@ -222,8 +222,11 @@ hal_excel <- function(path, sheet = 1, model = NULL,
   }
 
   response <- tryCatch(
-    chat$chat(.hal_scan_outbound(.hal_excel_user_prompt(spec, data)), timeout = 120),
-    error = function(e) NULL
+    chat$chat(.hal_scan_prompt(.hal_excel_user_prompt(spec, data)), timeout = 120),
+    error = function(e) {
+      .hal_rethrow_credential_error(e)
+      NULL
+    }
   )
 
   # No cached values: translate best-effort, can't verify.

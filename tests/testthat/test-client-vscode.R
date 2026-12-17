@@ -192,11 +192,18 @@ test_that("authorize() honors string and function permission policies", {
   )
   expect_false(d$allow)
 
-  # ask in a non-interactive context defaults to deny
+  # ask delegates to the shared prompt (mocked, so an interactive console
+  # never reaches readline(); its own behaviour is tested in
+  # test-permission-tool.R)
+  local_mocked_bindings(.hal_ask_permission = function(name, input, ...) {
+    expect_identical(name, "eval_r")
+    expect_identical(input, list(code = "x"))
+    list(allow = FALSE, reason = "user denied at prompt")
+  })
   c6 <- mk("ask")
   d <- c6$.__enclos_env__$private$authorize("eval_r", list(code = "x"))
   expect_false(d$allow)
-  expect_match(d$reason, "non-interactive")
+  expect_identical(d$reason, "user denied at prompt")
 })
 
 test_that("backend factory routes to HalClientVSCode under hal.backend='vscode'", {

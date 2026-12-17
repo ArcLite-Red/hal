@@ -311,7 +311,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   }
 
   # Governance: scan prompt
-  prompt <- .hal_scan_outbound(prompt)
+  prompt <- .hal_scan_prompt(prompt)
 
   # Spawn disposable worker
   fail_return <- if (standalone) invisible(NULL) else .data
@@ -336,6 +336,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   response <- tryCatch(
     chat$chat(prompt, timeout = 120),
     error = function(e) {
+      .hal_rethrow_credential_error(e)
       err_msg <<- e$message
       NULL
     }
@@ -496,6 +497,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   response <- tryCatch(
     chat$chat(prompt, timeout = 120),
     error = function(e) {
+      .hal_rethrow_credential_error(e)
       cli::cli_warn("hal_do: retry request failed: {e$message}")
       NULL
     }

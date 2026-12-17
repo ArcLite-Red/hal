@@ -140,7 +140,7 @@ hal <- function(..., model = NULL, use_env = NULL,
   }
 
   # Governance: scan outbound prompt
-  prompt <- .hal_scan_outbound(prompt)
+  prompt <- .hal_scan_prompt(prompt)
 
   # Reset thought state for this turn
   session$thought_active <- FALSE
@@ -152,6 +152,7 @@ hal <- function(..., model = NULL, use_env = NULL,
   response_text <- tryCatch(
     session$chat$chat(prompt),
     error = function(e) {
+      .hal_rethrow_credential_error(e)
       if (!interactive()) {
         cli::cli_abort(
           "hal: request failed: {e$message}",
