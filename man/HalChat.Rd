@@ -34,7 +34,11 @@ chat$chat("Hello!")
 \seealso{
 \link{HalClient} for the low-level transport layer,
 \code{\link[=hal_models]{hal_models()}} for available models.
+
+Other chat functions:
+\code{\link[=hal_chat]{hal_chat()}}
 }
+\concept{chat functions}
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{

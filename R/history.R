@@ -24,6 +24,7 @@
 #' hal_history(role = "user", n = 5)  # last five user prompts
 #' hal_history(pattern = "ggplot")    # turns mentioning ggplot
 #' }
+#' @family conversation functions
 #' @export
 hal_history <- function(role = NULL, pattern = NULL,
                             format = c("console", "data.frame", "text"),

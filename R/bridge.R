@@ -182,6 +182,7 @@ BRIDGE_VERSION <- "0.1.4"
 #' hal_install_bridge()
 #' hal_install_bridge(local_path = "~/Downloads/hal-bridge-dev.vsix")
 #' }
+#' @family setup functions
 #' @export
 hal_install_bridge <- function(local_path = NULL, force = FALSE) {
   if (!.is_positron()) {
@@ -284,6 +285,7 @@ hal_install_bridge <- function(local_path = NULL, force = FALSE) {
 #' \dontrun{
 #' hal_bridge_status()
 #' }
+#' @family setup functions
 #' @export
 hal_bridge_status <- function() {
   pf <- .hal_bridge_port_file()

@@ -130,9 +130,48 @@ Invisibly returns a list of changes made.
 Set display, governance, and session defaults. Settings persist for the
 duration of the R session via \code{options()}.
 }
+\section{What the safety settings do not stop}{
+
+\itemize{
+\item \strong{Tool calls run as you, with no sandbox.} \code{eval_r} runs in your R
+session, and on the copilot and claude backends the CLI's own file and
+shell tools run under your user account. With the default
+\code{permission_policy = "auto-allow"}, none of them ask first (on claude,
+this is \verb{--permission-mode bypassPermissions}).
+\item \strong{Some code runs under every policy.} On claude, hal's own tools
+(\code{eval_r} and any tool you register) are pre-approved, so no
+\code{permission_policy} gates them; it gates Claude Code's built-in tools
+only. \code{hal_do()} and \code{hal_excel()} run the code the model writes in
+your session after only the denylist and the timeout; no
+\code{permission_policy} applies to it.
+\item \strong{\code{eval_denylist} is a guardrail, not a sandbox.} It blocks a call only
+when a denied name is written as the function being called (\code{system()},
+\code{base::system()}). \code{do.call("system", ...)}, \code{get("system")()} and
+\code{eval(parse(text = ...))} reach the same functions, and reading files is
+not blocked.
+\item \strong{\code{credential_action} checks only what passes through hal.} It scans
+prompts sent by \code{hal()}, \code{hal_ask()}, \code{hal_do()}, \code{hal_excel()} and
+\code{HalChat$chat()}, and \code{eval_r} output, against a fixed set of key formats
+and the values of common secret environment variables. It misses secrets
+in other formats, text sent with \code{hal_client()$prompt()}, the output of
+tools you register (\code{hal_register_tool()} and the like), the images
+\code{eval_r} returns, and whatever the CLI's built-in tools read and send.
+\item \strong{\code{eval_timeout} can be exceeded.} It uses \code{\link[=setTimeLimit]{setTimeLimit()}}, which R
+checks only between interpreter steps, so a long call into compiled code
+can run past it.
+\item \strong{For containment, isolate the session.} Run hal in a virtual machine,
+container or separate account that holds none of your credentials.
+}
+}
+
 \examples{
 hal_configure(stream = FALSE, do_retries = 1, quiet = TRUE)
 hal_config()$stream
 # unset again to restore the defaults
 options(hal.stream = NULL, hal.do_retries = NULL)
 }
+\seealso{
+Other configuration functions:
+\code{\link[=hal_config]{hal_config()}}
+}
+\concept{configuration functions}

@@ -97,6 +97,7 @@
 #' hal_register_tools(list(tool))
 #' }
 #'
+#' @family custom tool functions
 #' @export
 hal_tool <- function(fn, name = NULL, description = NULL, types = NULL) {
   if (!is.function(fn)) {
@@ -153,6 +154,7 @@ hal_tool <- function(fn, name = NULL, description = NULL, types = NULL) {
 #' )
 #' hal("what time is it in Tokyo?")
 #' }
+#' @family custom tool functions
 #' @export
 hal_register_tool <- function(fn, name = NULL, description = NULL,
                                   types = NULL) {
@@ -194,6 +196,7 @@ hal_register_tool <- function(fn, name = NULL, description = NULL,
 #' )
 #' hal_register_tools(tools)
 #' }
+#' @family custom tool functions
 #' @export
 hal_register_tools <- function(tools) {
   if (!is.list(tools)) {
@@ -223,6 +226,7 @@ hal_register_tools <- function(tools) {
 #'
 #' @examples
 #' hal_tools()  # character(0) when no session is active
+#' @family custom tool functions
 #' @export
 hal_tools <- function() {
   session <- .hal_get_session()
@@ -257,6 +261,7 @@ hal_tools <- function() {
 #'   fns = c("filter", "select", "arrange"), prefix = "dplyr_"
 #' )
 #' }
+#' @family custom tool functions
 #' @export
 hal_register_package_tools <- function(pkg, fns = NULL, exclude = NULL,
                                            prefix = NULL) {
@@ -326,6 +331,7 @@ hal_register_package_tools <- function(pkg, fns = NULL, exclude = NULL,
 #' )
 #' hal_register_tool_specs(specs)
 #' }
+#' @family custom tool functions
 #' @export
 hal_register_tool_specs <- function(specs) {
   if (!is.list(specs)) {

@@ -47,4 +47,13 @@ subset(hal_models(), provider == "anthropic")
 }
 \seealso{
 \code{\link[=hal_model_info]{hal_model_info()}} for full per-model detail (incl. raw \verb{_meta}).
+
+Other setup functions:
+\code{\link[=hal_available]{hal_available()}},
+\code{\link[=hal_bridge_status]{hal_bridge_status()}},
+\code{\link[=hal_install_bridge]{hal_install_bridge()}},
+\code{\link[=hal_model_info]{hal_model_info()}},
+\code{\link[=hal_setup]{hal_setup()}},
+\code{\link[=hal_status]{hal_status()}}
 }
+\concept{setup functions}

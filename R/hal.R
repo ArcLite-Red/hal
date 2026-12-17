@@ -52,6 +52,7 @@
 #' hal(inspect = TRUE)
 #' }
 #'
+#' @family conversation functions
 #' @export
 hal <- function(..., model = NULL, use_env = NULL,
                 reset = FALSE, inspect = FALSE) {

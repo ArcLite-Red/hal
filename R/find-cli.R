@@ -145,6 +145,7 @@ find_hal_cli <- function(cli_path = NULL) {
 #' hal_available(backend = "claude")
 #' }
 #'
+#' @family setup functions
 #' @export
 hal_available <- function(backend = NULL) {
   b <- tryCatch(.hal_backend(backend), error = function(e) NULL)

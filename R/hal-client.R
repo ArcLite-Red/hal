@@ -26,6 +26,7 @@
 #'
 #' @seealso [hal_chat()], [hal_available()]
 #'
+#' @family client functions
 #' @export
 #' @examples
 #' \dontrun{

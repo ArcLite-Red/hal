@@ -26,6 +26,7 @@
 #'
 #' @seealso [hal_model_info()] for full per-model detail (incl. raw `_meta`).
 #'
+#' @family setup functions
 #' @export
 #' @examples
 #' \dontrun{
@@ -111,6 +112,7 @@ hal_models <- function(client = NULL) {
 #' ids <- hal_model_info()   # print available ids
 #' hal_model_info(ids[[1]])  # inspect the first one
 #' }
+#' @family setup functions
 #' @export
 hal_model_info <- function(id = NULL, client = NULL) {
   if (is.null(id)) {

@@ -22,3 +22,14 @@ hal_reset()               # fresh session on the same backend
 hal_reset(mode = "plan")  # restart in plan mode (copilot backend)
 }
 }
+\seealso{
+Other conversation functions:
+\code{\link[=hal]{hal()}},
+\code{\link[=hal_ask]{hal_ask()}},
+\code{\link[=hal_do]{hal_do()}},
+\code{\link[=hal_history]{hal_history()}},
+\code{\link[=hal_plan]{hal_plan()}},
+\code{\link[=hal_quota]{hal_quota()}},
+\code{\link[=hal_usage]{hal_usage()}}
+}
+\concept{conversation functions}

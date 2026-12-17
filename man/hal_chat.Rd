@@ -98,4 +98,8 @@ chat$chat("What files are in R/?")
 }
 \seealso{
 \code{\link[=hal_models]{hal_models()}}, \code{\link[=hal_client]{hal_client()}}, \code{\link[=hal_available]{hal_available()}}
+
+Other chat functions:
+\code{\link{HalChat}}
 }
+\concept{chat functions}

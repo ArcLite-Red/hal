@@ -35,9 +35,9 @@ test_that("hal_help covers all exported hal_* functions", {
   skip_if(!nzchar(bundle_path) || !file.exists(bundle_path),
           "help bundle not installed")
 
-  # All exports except S3 methods (dotted names dispatch-only, never topics).
-  exported <- getNamespaceExports("hal")
-  exported <- exported[!grepl("\\.", exported)]
+  # S3 methods registered with S3method() are not exports, so every export
+  # is a candidate topic (see hal_exports() in helper-docs.R).
+  exported <- hal_exports()
   covered  <- names(readRDS(bundle_path))
 
   # Allowlist intentional omissions -- keep in sync with `omit` in

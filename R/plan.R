@@ -26,6 +26,7 @@
 #' readLines(hal_plan())            # read programmatically
 #' }
 #'
+#' @family conversation functions
 #' @export
 hal_plan <- function() {
   session <- .hal_get_session()

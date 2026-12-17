@@ -34,4 +34,13 @@ hal_install_bridge(local_path = "~/Downloads/hal-bridge-dev.vsix")
 }
 \seealso{
 \code{\link[=hal_bridge_status]{hal_bridge_status()}} to check whether it's actually running.
+
+Other setup functions:
+\code{\link[=hal_available]{hal_available()}},
+\code{\link[=hal_bridge_status]{hal_bridge_status()}},
+\code{\link[=hal_model_info]{hal_model_info()}},
+\code{\link[=hal_models]{hal_models()}},
+\code{\link[=hal_setup]{hal_setup()}},
+\code{\link[=hal_status]{hal_status()}}
 }
+\concept{setup functions}

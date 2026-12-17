@@ -31,6 +31,7 @@
 #' hal_usage()
 #' }
 #'
+#' @family conversation functions
 #' @export
 hal_usage <- function(tiers = NULL) {
   session <- .hal_get_session()

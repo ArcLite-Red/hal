@@ -23,6 +23,7 @@
 #'
 #' @return An [R6][R6::R6Class] object of class `HalClient`. Methods return
 #'   values as documented per method; construct with `HalClient$new()`.
+#' @family client functions
 #' @export
 HalClient <- R6::R6Class(
   "HalClient",

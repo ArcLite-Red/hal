@@ -37,6 +37,7 @@
 #' @seealso [hal_available()], [hal_install_bridge()],
 #'   [hal_bridge_status()], [hal_models()]
 #'
+#' @family setup functions
 #' @export
 #' @examples
 #' \dontrun{
