@@ -26,3 +26,6 @@ dev/*
 !dev/hardening.Rmd
 !dev/data_governance.Rmd
 CLAUDE.md
+
+# Recorded assistant sessions (see .github/CONTRIBUTING.md, "Test passes")
+test_pass_results/

@@ -20,3 +20,5 @@
 ^CRAN-SUBMISSION$
 ^man/figures/card\.png$
 ^vignettes/articles$
+^AGENTS\.md$
+^test_pass_results$
