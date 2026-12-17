@@ -631,6 +631,8 @@ HalClient <- R6::R6Class(
             if (identical(obj$method, "session/request_permission") &&
                 !is.null(obj$id)) {
               private$handle_permission_request(obj)
+              # Time spent answering an "ask" prompt is not the CLI stalling.
+              deadline <- Sys.time() + timeout
               next
             }
 

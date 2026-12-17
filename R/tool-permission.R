@@ -35,11 +35,11 @@
   if (!isTRUE(is_interactive)) {
     return(list(allow = FALSE, reason = "policy=ask in non-interactive session"))
   }
+  cli::cli_inform(c("i" = "Tool call requested: {.val {tool_name}}"))
+  # Printed as is, in full: cli would rewrap the text, and the user is
+  # approving all of it.
   preview <- .hal_permission_preview(input)
-  cli::cli_inform(c(
-    "i" = "Tool call requested: {.val {tool_name}}",
-    if (nzchar(preview)) c(" " = "  {preview}") else NULL
-  ))
+  if (nzchar(preview)) message(preview)
   ans <- tolower(trimws(ask("Allow this tool call? [y/N]: ")))
   if (ans %in% c("y", "yes")) {
     return(list(allow = TRUE, reason = ""))
@@ -47,26 +47,24 @@
   list(allow = FALSE, reason = "user denied at prompt")
 }
 
-#' One-line preview of a tool call's input: the code if there is any,
-#' otherwise `name: value` pairs, cut to 200 characters.
+#' Full preview of a tool call's input, so the user sees everything they are
+#' approving: every argument, one `name: value` per line, values in full
+#' (vectors joined by newlines, nested lists as JSON). Never truncated.
 #' @keywords internal
 #' @noRd
 .hal_permission_preview <- function(input) {
-  preview <- if (is.list(input)) {
-    code <- input$code %||% ""
-    if (!nzchar(code)) {
-      paste(names(input), unlist(lapply(input, function(x) {
-        if (is.null(x)) "NULL" else paste0(utils::head(as.character(x), 1L))
-      })), sep = ": ", collapse = ", ")
-    } else {
-      code
-    }
-  } else {
-    as.character(input %||% "")
+  if (is.null(input)) return("")
+  if (!is.list(input)) return(paste(as.character(input), collapse = "\n"))
+  if (!length(input)) return("")
+  value_text <- function(x) {
+    if (is.null(x)) return("NULL")
+    if (is.atomic(x)) return(paste(as.character(x), collapse = "\n"))
+    as.character(jsonlite::toJSON(x, auto_unbox = TRUE, pretty = TRUE,
+                                  null = "null"))
   }
-  if (length(preview) != 1L) preview <- paste(preview, collapse = " ")
-  if (nchar(preview) > 200L) preview <- paste0(substr(preview, 1L, 197L), "...")
-  preview
+  nms <- names(input) %||% rep("", length(input))
+  nms[!nzchar(nms)] <- paste0("[[", which(!nzchar(nms)), "]]")
+  paste0(nms, ": ", vapply(input, value_text, character(1)), collapse = "\n")
 }
 
 #' "ask" as a policy function, for the Claude permission_prompt bridge.
@@ -89,14 +87,20 @@
 .hal_acp_permission_option <- function(policy, params) {
   if (is.function(policy)) return(policy(params))
 
-  pick <- function(pattern, fallback) {
-    for (opt in params$options %||% list()) {
-      if (grepl(pattern, opt$kind %||% "", ignore.case = TRUE)) {
-        return(opt$optionId)
-      }
-    }
-    fallback
+  # One-time options only. An "always" option would turn a single decision
+  # into a standing one the user never made: prefer the exact ACP kind
+  # (allow_once / reject_once), then any matching kind without "always".
+  opts <- params$options %||% list()
+  kinds <- tolower(vapply(opts, function(o) as.character(o$kind %||% ""),
+                          character(1)))
+  pick_once <- function(allow) {
+    exact <- if (allow) "allow_once" else "reject_once"
+    loose <- if (allow) "allow" else "reject|deny"
+    ok <- grepl(loose, kinds) & !grepl("always", kinds)
+    i <- c(which(kinds == exact), which(ok))[1]
+    if (is.na(i)) NULL else opts[[i]]$optionId
   }
+  reject <- function() pick_once(FALSE) %||% "reject-once"
 
   allow <- if (identical(policy, "auto-deny")) {
     FALSE
@@ -108,7 +112,11 @@
     TRUE # "auto-allow"
   }
 
-  if (allow) pick("allow", "allow-once") else pick("reject|deny", "reject-once")
+  if (!allow) return(reject())
+  if (!length(opts)) return("allow-once")
+  # Allowed, but no one-time allow is offered: deny rather than grant a
+  # standing permission.
+  pick_once(TRUE) %||% reject()
 }
 
 # ------------------------------------------------------------------------------

@@ -101,11 +101,12 @@ HalChat <- R6::R6Class(
       }
 
       # Prepend system prompt on first turn (delimited so model treats it as
-      # context, not user speech -- ACP has no system message slot)
+      # context, not user speech -- ACP has no system message slot). It is
+      # sent too, so it is scanned too, whether or not the message was.
       if (length(private$turns) == 0 && !is.null(private$system_prompt)) {
         prompt <- paste0(
-          "<system-context>\n", private$system_prompt, "\n</system-context>\n\n",
-          prompt
+          "<system-context>\n", .hal_scan_outbound(private$system_prompt),
+          "\n</system-context>\n\n", prompt
         )
       }
 

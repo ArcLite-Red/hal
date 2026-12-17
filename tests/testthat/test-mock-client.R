@@ -291,3 +291,17 @@ test_that("HalChat switch_model delegates to client", {
   chat$chat("Hello")
   expect_no_error(chat$switch_model("gpt-4.1"))
 })
+
+test_that("time spent answering a permission prompt does not use up the timeout", {
+  # Regression: the receive-loop deadline kept running while an "ask" prompt
+  # waited for the user, so a slow approval ended in a timeout error.
+  slow_policy <- function(params) {
+    Sys.sleep(3)
+    "allow-once"
+  }
+  client <- mock_client("permission", permission_policy = slow_policy)
+  withr::defer(client$stop())
+  client$new_session()
+  resp <- client$prompt("Edit a file", timeout = 2)
+  expect_equal(resp$text, "Permission handled.")
+})

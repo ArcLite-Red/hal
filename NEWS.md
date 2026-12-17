@@ -6,11 +6,17 @@
   claude passed it on as `--permission-mode ask`, which Claude Code does not
   accept. In a non-interactive session `"ask"` denies. On claude it needs a
   `hal()` session, and covers Claude Code's own tools; hal's `eval_r` is
-  pre-approved there.
+  pre-approved there. The prompt shows the tool call's arguments in full
+  (they were cut at 200 characters), and time spent answering no longer
+  counts toward the prompt timeout.
 
-* `HalChat$chat()` (and so `hal_chat()`) now checks the message for
-  credentials per `credential_action` before sending it. It used to send it
-  unchecked. Credential warnings and errors now carry the classes
+* On copilot, hal now answers permission requests with a one-time option
+  ("allow once" / "reject once") under every policy. It could pick "allow
+  always", turning one decision into a standing permission.
+
+* `HalChat$chat()` (and so `hal_chat()`) now checks the message, and the
+  system prompt sent with the first message, for credentials per
+  `credential_action` before sending them. Both used to go unchecked. Credential warnings and errors now carry the classes
   `hal_credential_warning` and `hal_credential_error`.
 
 * Claude backend: long prompts no longer fail at launch. The prompt was

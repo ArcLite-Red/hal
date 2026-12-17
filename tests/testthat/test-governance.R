@@ -159,3 +159,15 @@ test_that("a prompt already scanned by the caller is not scanned twice", {
   )
   expect_identical(n, 1L)
 })
+
+test_that("HalChat$chat() scans the system prompt sent on the first turn", {
+  # Regression: only the message was scanned; the system prompt prepended on
+  # the first turn went out unchecked, even under "block".
+  client <- mock_client("basic")
+  withr::defer(client$stop())
+  chat <- HalChat$new(client = client, echo = "none", quiet = TRUE,
+                      system_prompt = paste("use key", fake_pat))
+  withr::local_options(hal.credential_action = "block")
+  expect_error(chat$chat(hal:::.hal_scan_prompt("hello")),
+               class = "hal_credential_error")
+})

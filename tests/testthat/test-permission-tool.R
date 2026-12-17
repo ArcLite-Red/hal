@@ -355,3 +355,55 @@ test_that("ACP option: falls back to standard ids when options are missing", {
   expect_identical(hal:::.hal_acp_permission_option("auto-allow", list()), "allow-once")
   expect_identical(hal:::.hal_acp_permission_option("ask", list()), "reject-once")
 })
+
+# ------------------------------------------------------------------------------
+# Review fixes (PR #10)
+# ------------------------------------------------------------------------------
+
+test_that("the ask preview shows every argument in full", {
+  # Regression: the preview cut at 200 characters and kept only the first
+  # value of each argument, so a user could approve what they never saw.
+  long_cmd <- paste(c("echo start", rep("x", 300), "rm -rf ~/important"), collapse = " ")
+  p <- hal:::.hal_permission_preview(list(
+    command = long_cmd,
+    paths = c("a.R", "b.R"),
+    edit = list(old = "x", new = "y")
+  ))
+  expect_match(p, "rm -rf ~/important", fixed = TRUE)
+  expect_match(p, "b.R", fixed = TRUE)
+  expect_match(p, "\"new\": \"y\"", fixed = TRUE)
+  expect_identical(hal:::.hal_permission_preview(NULL), "")
+})
+
+test_that("ACP option: never picks an 'always' option, for any policy", {
+  # Regression: the first option whose kind contained "allow" won, so a
+  # one-time yes could select allow_always.
+  always_first <- list(options = list(
+    list(optionId = "aa", kind = "allow_always"),
+    list(optionId = "ao", kind = "allow_once"),
+    list(optionId = "ra", kind = "reject_always"),
+    list(optionId = "ro", kind = "reject_once")
+  ))
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", always_first), "ao")
+  expect_identical(hal:::.hal_acp_permission_option("auto-deny", always_first), "ro")
+  local_mocked_bindings(.hal_ask_permission = function(...) list(allow = TRUE, reason = ""))
+  expect_identical(hal:::.hal_acp_permission_option("ask", always_first), "ao")
+})
+
+test_that("ACP option: denies when only a standing allow is offered", {
+  only_always <- list(options = list(
+    list(optionId = "aa", kind = "allow_always"),
+    list(optionId = "ro", kind = "reject_once")
+  ))
+  expect_identical(hal:::.hal_acp_permission_option("auto-allow", only_always), "ro")
+})
+
+test_that("the Claude permission bridge waits far longer than an eval", {
+  # Regression: permission requests shared the 60 s eval deadline, so a user
+  # still reading an "ask" prompt had their answer discarded.
+  paths <- hal:::build_mcp_script(list())
+  withr::defer(unlink(unlist(paths[c("script_path", "tools_path")])))
+  src <- readLines(paths$script_path)
+  expect_true(any(grepl('"perm", wait = 600)', src, fixed = TRUE)))
+  expect_true(any(grepl('ipc_request(list(kind = "eval", code = code), "eval")', src, fixed = TRUE)))
+})
