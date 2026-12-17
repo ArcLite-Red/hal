@@ -62,4 +62,3 @@ review checklist.
 | Safety behaviour documented only in a vignette or `dev/`, not on the function's help page | Warning: `hal_help` serves help pages only |
 | A guide or skill restating a function's arguments | Warning: link to the help page instead |
 | User-visible change without a `NEWS.md` bullet | Warning |
-| `DESCRIPTION` version not bumped in a PR | Warning |

@@ -1,6 +1,6 @@
 Package: hal
 Title: Agentic Coding Assistants
-Version: 0.1.4.9000
+Version: 0.1.4.9001
 Authors@R:
     person("Mark", "Dippold", , email = "arclitered@gmail.com", role = c("aut", "cre"))
 Description: A native R interface to agentic coding assistants. Talks

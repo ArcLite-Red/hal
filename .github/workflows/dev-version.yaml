@@ -1,0 +1,38 @@
+# Fails a pull request whose DESCRIPTION version is not higher than main's.
+#
+# CONTRIBUTING asks for one `usethis::use_version("dev")` bump per PR, so every
+# installed build can be traced to a PR. This job turns that rule into a
+# required check ("version-bumped" in the protect-main ruleset).
+
+on:
+  pull_request:
+    branches: [main]
+
+name: dev-version
+
+permissions:
+  contents: read
+
+jobs:
+  version-bumped:
+    name: version-bumped
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare DESCRIPTION versions
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # R allows "." or "-" between version parts; compare on ".".
+          version_of() { grep '^Version:' | sed 's/^Version:[[:space:]]*//; s/-/./g'; }
+          head=$(version_of < DESCRIPTION)
+          base=$(git show "origin/${BASE_REF}:DESCRIPTION" | version_of)
+          echo "main: ${base}  this PR: ${head}"
+          highest=$(printf '%s\n%s\n' "$base" "$head" | sort -V | tail -n 1)
+          if [ "$head" = "$base" ] || [ "$highest" != "$head" ]; then
+            echo "::error file=DESCRIPTION::Version ${head} must be higher than main's ${base}. Run usethis::use_version(\"dev\")."
+            exit 1
+          fi

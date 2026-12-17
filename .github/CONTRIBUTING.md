@@ -31,7 +31,8 @@ the backend you use, and the output of `hal_status()`.
 5. Add a bullet to `NEWS.md` for anything a user would notice.
 6. Bump the development version once per PR with
    `usethis::use_version("dev")` (`0.1.4.9000`, `0.1.4.9001`, ...), so every
-   build can be told apart from the one before it.
+   build can be told apart from the one before it. The `version-bumped` check
+   fails until the version is higher than `main`'s.
 7. Open the PR. The title says what changed; the body links the issue.
 8. Before merging, have the diff reviewed by something that did not write it:
    Copilot code review, `/code-review`, or a fresh assistant session. Check
