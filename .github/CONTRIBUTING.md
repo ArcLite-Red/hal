@@ -131,8 +131,11 @@ Two habits make output trustworthy to a model:
 Safety facts (what is sent to the backend, what `eval_r` refuses, what needs
 permission) belong on the help pages `hal_help` serves, not only in
 `vignette("safety")` or `dev/`. `data-raw/build_help.R` builds the bundle in
-`inst/help_text.rds` from a curated subset of `man/`; rebuild it after
-changing those pages.
+`inst/help_text.rds` from every export that has a man page, except the R6
+generators and low-level wrappers listed in its `omit`. Rebuild it with
+`Rscript data-raw/build_help.R` after any roxygen change to an export:
+`tests/testthat/test-help-bundle.R` fails when the bundle is stale or missing
+an export.
 
 ### Adding an export
 
@@ -143,8 +146,10 @@ After adding an `@export`:
 1. `roxygen2::roxygenise()`.
 2. Add the topic to the right `reference:` section of `_pkgdown.yml`.
 3. Add a `@family` matching that section.
-4. If the model should be able to read it, add it to `data-raw/build_help.R`
-   and rebuild the help bundle.
+4. Rebuild the help bundle with `Rscript data-raw/build_help.R`. The new
+   export is picked up automatically; add it to `omit` there (and to the
+   matching allowlist in `test-help-bundle.R`) only if the model should not
+   see it.
 5. Verify with `pkgdown:::build_reference_index(pkgdown::as_pkgdown("."))`.
 
 ## The fix procedure
