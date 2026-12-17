@@ -3,6 +3,9 @@
 # CONTRIBUTING asks for one `usethis::use_version("dev")` bump per PR, so every
 # installed build can be traced to a PR. This job turns that rule into a
 # required check ("version-bumped" in the protect-main ruleset).
+#
+# The comparison uses R's own package_version(), so versions R treats as equal
+# (0.1.4.9000 and 0.1.4.9000.0, or 9001 and 09001) do not count as a bump.
 
 on:
   pull_request:
@@ -22,17 +25,28 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Compare DESCRIPTION versions
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - name: Save main's DESCRIPTION
         env:
           BASE_REF: ${{ github.base_ref }}
+        run: git show "origin/${BASE_REF}:DESCRIPTION" > "${RUNNER_TEMP}/DESCRIPTION.base"
+
+      - name: Compare DESCRIPTION versions
+        shell: Rscript {0}
         run: |
-          # R allows "." or "-" between version parts; compare on ".".
-          version_of() { grep '^Version:' | sed 's/^Version:[[:space:]]*//; s/-/./g'; }
-          head=$(version_of < DESCRIPTION)
-          base=$(git show "origin/${BASE_REF}:DESCRIPTION" | version_of)
-          echo "main: ${base}  this PR: ${head}"
-          highest=$(printf '%s\n%s\n' "$base" "$head" | sort -V | tail -n 1)
-          if [ "$head" = "$base" ] || [ "$highest" != "$head" ]; then
-            echo "::error file=DESCRIPTION::Version ${head} must be higher than main's ${base}. Run usethis::use_version(\"dev\")."
-            exit 1
-          fi
+          version_of <- function(path) {
+            package_version(unname(read.dcf(path, fields = "Version")[1, 1]))
+          }
+          base <- version_of(file.path(Sys.getenv("RUNNER_TEMP"), "DESCRIPTION.base"))
+          head <- version_of("DESCRIPTION")
+          cat("main:", format(base), " this PR:", format(head), "\n")
+          if (!(head > base)) {
+            cat(sprintf(
+              "::error file=DESCRIPTION::Version %s must be higher than main's %s. Run usethis::use_version(\"dev\").\n",
+              format(head), format(base)
+            ))
+            quit(status = 1)
+          }
