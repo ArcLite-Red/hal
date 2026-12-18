@@ -114,6 +114,10 @@ HalClientClaude <- R6::R6Class(
       }
       if (is.null(private$session_id)) self$new_session()
 
+      # "ask" and function policies need the permission_prompt bridge; set it
+      # up here so it works outside a hal() session too (#12).
+      private$ensure_permission_bridge()
+
       # Build MCP config on first use if tools are registered. Paths are
       # stable across the session so subsequent turns reuse them.
       private$ensure_mcp()
@@ -223,6 +227,7 @@ HalClientClaude <- R6::R6Class(
       }
       private$ipc_dir <- NULL
       private$ipc_eval_fn <- NULL
+      private$ipc_permission_fn <- NULL
       private$latest_rate_limit <- NULL
       invisible(self)
     },
@@ -372,6 +377,34 @@ HalClientClaude <- R6::R6Class(
     ipc_eval_fn = NULL,
     ipc_permission_fn = NULL,
     latest_rate_limit = NULL,
+
+    # Set up the permission_prompt bridge when the policy is "ask" or a
+    # function: register the tool, give the client an IPC directory if it
+    # has none (a hal() session supplies its own via set_ipc()), and answer
+    # requests with this client's policy. Runs before ensure_mcp() on every
+    # prompt; does nothing once in place, or for the other policies.
+    ensure_permission_bridge = function() {
+      p <- private$permission_policy
+      if (!is.function(p) && !identical(p, "ask")) return(invisible())
+      if (is.null(private$registered_tools[["permission_prompt"]])) {
+        private$registered_tools[["permission_prompt"]] <-
+          .hal_permission_prompt_tool_def()
+      }
+      if (is.null(private$ipc_dir)) {
+        # Owner-only, as in .hal_ensure_eval_tools(): the directory carries
+        # requests the parent session acts on.
+        private$ipc_dir <- tempfile("hal_ipc_")
+        dir.create(private$ipc_dir, recursive = TRUE, showWarnings = FALSE,
+                   mode = "0700")
+      }
+      if (is.null(private$ipc_permission_fn)) {
+        policy <- if (is.function(p)) p else .hal_ask_policy
+        private$ipc_permission_fn <- function(request) {
+          .hal_ipc_permission_fn(request, policy = policy)
+        }
+      }
+      invisible()
+    },
 
     # Build MCP config once per session if tools are registered. Idempotent.
     ensure_mcp = function() {

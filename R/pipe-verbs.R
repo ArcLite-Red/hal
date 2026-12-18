@@ -324,7 +324,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
       model = .model,  # NULL: .hal_make_client() resolves the default
       system_prompt = sys_prompt,
       echo = "none",
-      permission_policy = .hal_worker_permission_policy(),
+      permission_policy = getOption("hal.permission_policy", "auto-allow"),
       quiet = TRUE
     ),
     error = function(e) {

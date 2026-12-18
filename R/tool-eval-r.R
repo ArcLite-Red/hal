@@ -318,8 +318,9 @@
   chat$register_tool(.hal_eval_r_tool_def())
 
   # Permission bridge: registered unconditionally because it's only invoked
-  # when the Claude backend emits `--permission-prompt-tool` (i.e., when the
-  # user supplies a function policy). Harmless on Copilot.
+  # when the Claude backend emits `--permission-prompt-tool` (an "ask" or
+  # function policy). Harmless on Copilot. A claude client outside a hal()
+  # session sets up its own (HalClientClaude ensure_permission_bridge()).
   chat$register_tool(.hal_permission_prompt_tool_def())
 
   # Self-help: lets the model fetch authoritative Rd content for hal topics

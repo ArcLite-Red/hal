@@ -96,17 +96,15 @@ permission requests. \code{"auto-allow"} (default) auto-approves;
 whenever the backend requests permission, and denies when the session
 is not interactive. Which calls request permission depends on the
 backend: on vscode, every tool call; on copilot, the calls the Copilot
-CLI asks about; on claude, Claude Code's own tools, in a \code{hal()}
-session only (hal's \code{eval_r} is pre-approved there). A function
+CLI asks about; on claude, Claude Code's own tools (hal's own tools,
+such as \code{eval_r}, are pre-approved). A function
 receives \code{list(backend, tool_name, input)} on vscode and claude and
 returns a string containing \code{"allow"} or \code{"deny"}; on copilot it
 receives the raw ACP request \code{params} (\code{options}, \code{toolCall}; there is
 no \code{backend} field) and returns an ACP option id. A function that
 errors, or returns neither, denies. Takes effect on next session init
 (call \code{hal_reset()} to apply immediately). The workers that \code{hal_do()}
-and \code{hal_excel()} start read it on every call. On claude, those workers
-run \code{"ask"} and function policies as \code{"auto-deny"}, because the bridge
-that asks you exists only in a \code{hal()} session.}
+and \code{hal_excel()} start read it on every call.}
 
 \item{session_quiet}{Logical; suppress informational messages from the
 transport layer (CLI startup, handshake). Takes effect on next session

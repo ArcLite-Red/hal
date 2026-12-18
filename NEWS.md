@@ -1,9 +1,12 @@
 # hal (development version)
 
 * `hal_do()` and `hal_excel()` now follow `permission_policy`. Before, their
-  workers always auto-allowed tool calls, whatever you had set. On the
-  claude backend, these workers run `"ask"` and function policies as
-  `"auto-deny"` until standalone clients support them (#12) (#13).
+  workers always auto-allowed tool calls, whatever you had set (#13).
+
+* On the claude backend, `"ask"` and function permission policies now work
+  outside a `hal()` session too: in `hal_chat()`, `HalChat$new()`, and the
+  `hal_do()` and `hal_excel()` workers. Before, they pointed Claude at a
+  permission tool that only a `hal()` session set up (#12).
 
 * The vscode backend is deprecated and will be removed in a future
   release. Positron 2026.12 removed the bundled Copilot Chat, so

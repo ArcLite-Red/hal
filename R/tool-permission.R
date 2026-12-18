@@ -124,23 +124,6 @@
   if (decision$allow) "allow" else "deny"
 }
 
-#' The permission policy for a disposable worker (hal_do(), hal_excel()).
-#'
-#' Workers follow `hal.permission_policy`, like a `hal()` session. On claude,
-#' "ask" and function policies need the permission_prompt bridge, which only
-#' a `hal()` session sets up (#12), so workers there run as "auto-deny": they
-#' only need text back, and Claude would otherwise fail on the missing tool.
-#' @keywords internal
-#' @noRd
-.hal_worker_permission_policy <- function(backend = .hal_backend()) {
-  policy <- getOption("hal.permission_policy", "auto-allow")
-  if (identical(backend, "claude") &&
-      (is.function(policy) || identical(policy, "ask"))) {
-    return("auto-deny")
-  }
-  policy
-}
-
 #' Choose the ACP option to answer a Copilot `session/request_permission`.
 #'
 #' @param policy The client's permission_policy: "auto-allow", "auto-deny",
@@ -283,12 +266,14 @@
 #' portable across backends should branch on `params$backend`.
 #'
 #' @param request List with `kind = "permission"`, `tool_name`, `input`.
+#' @param policy The policy function to ask. A claude client passes its own
+#'   (see its ensure_permission_bridge()); the default is the `hal()`
+#'   session's.
 #' @return `list(result = <json string>, error = NULL)` for IPC framing.
 #' @keywords internal
 #' @noRd
-.hal_ipc_permission_fn <- function(request) {
-  session <- .hal_get_session()
-  policy <- session$permission_policy_fn
+.hal_ipc_permission_fn <- function(request,
+                                   policy = .hal_get_session()$permission_policy_fn) {
 
   # Claude's --permission-prompt-tool contract:
   #   allow → {"behavior":"allow", "updatedInput": <input or modified>}

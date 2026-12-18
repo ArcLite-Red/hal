@@ -26,8 +26,8 @@ variable, then \code{COPILOT_MODEL}, then the server default.}
 \item{permission_policy}{How to handle tool permission requests:
 \code{"auto-allow"} (default) auto-approves, \code{"auto-deny"} auto-denies,
 \code{"ask"} asks in the console when the backend requests permission
-(denies when the session is not interactive; which calls ask, and the
-claude limits, are on \code{\link[=hal_configure]{hal_configure()}}), or a function
+(denies when the session is not interactive; which calls ask is on
+\code{\link[=hal_configure]{hal_configure()}}), or a function
 receiving permission params. The function returns an ACP option id
 on copilot, or a string containing \code{"allow"}/\code{"deny"} on
 vscode/claude.}
