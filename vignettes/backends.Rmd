@@ -1,8 +1,8 @@
 ---
-title: "Backends: vscode, Copilot, Claude"
+title: "Backends: Copilot, Claude (and the deprecated vscode)"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Backends: vscode, Copilot, Claude}
+  %\VignetteIndexEntry{Backends: Copilot, Claude (and the deprecated vscode)}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -15,17 +15,17 @@ knitr::opts_chunk$set(
 )
 ```
 
-hal speaks to three different agent transports behind a common R interface:
-the Positron `vscode.lm` API (via the bundled hal-bridge extension), GitHub
-Copilot CLI, and Anthropic Claude Code. You pick per session; everything else
+hal speaks to agent transports behind a common R interface: the GitHub
+Copilot CLI and Anthropic Claude Code, plus the deprecated Positron
+`vscode.lm` API (via the bundled hal-bridge extension). You pick per session; everything else
 -- pipe verbs, custom tools, `use_env`, governance -- works the same.
 
-The default is resolved at call time: `vscode` if you're inside Positron
-(`POSITRON_VERSION` is set), `copilot` otherwise. To pick a backend and
+The default is `copilot`, in every IDE including Positron (the vscode
+backend, Positron's old default, is deprecated; see below). To pick a backend and
 model for every session, set them in `.Renviron`; see "Defaults from
 .Renviron" in `?hal_configure`.
 
-| | vscode | Copilot | Claude |
+| | vscode (deprecated) | Copilot | Claude |
 |---|---|---|---|
 | Transport | Localhost HTTP to hal-bridge extension | ACP server (long-lived, JSON-RPC) | `claude -p` per turn, resumes via uuid |
 | Auth | Your Positron Copilot sign-in (reused) | GitHub Copilot subscription | Claude.ai subscription (OAuth) |
@@ -43,8 +43,7 @@ model for every session, set them in `.Renviron`; see "Defaults from
 ```r
 library(hal)
 
-hal_configure(backend = "vscode")    # default in Positron
-hal_configure(backend = "copilot")   # default elsewhere
+hal_configure(backend = "copilot")   # the default
 hal_configure(backend = "claude")
 
 hal_config()$backend
@@ -61,44 +60,14 @@ mtcars |> hal_ask("summarize in 3 bullets")
 iris |> hal_do("add petal_area = Petal.Length * Petal.Width")
 ```
 
-## vscode: when to pick it
+## vscode (deprecated)
 
-- You're using Positron (it's the smart default there).
-- You want zero extra CLI installs -- no Node.js, no `@github/copilot`
-  npm package, no `claude` binary.
-- You want to reuse your existing Positron Copilot sign-in -- no separate
-  OAuth flow, no API keys.
-- You're sensitive to install friction on teammate machines: the bridge
-  ships inside hal itself (`inst/extdata/hal-bridge-X.Y.Z.vsix`) and
-  installs via the Positron CLI in one call.
-- You want `eval_r` to round-trip through R directly without an MCP
-  subprocess -- the bridge speaks HTTP to your R session, so tool calls
-  don't fork another process.
-
-Setup:
-
-```r
-library(hal)
-hal_install_bridge()                  # one-shot: installs bundled VSIX
-# Fully quit Positron and reopen -- "Reload Window" is not enough on a
-# fresh install; the extension host only loads new extensions cold.
-hal_bridge_status()                   # confirms the extension is live
-hal_available()                       # TRUE when port file + bridge are up
-```
-
-`hal_install_bridge()` requires only the Positron CLI on `PATH` (or
-`POSITRON_BIN` env var). No GitHub auth, no network call.
-
-Models surface whatever `vscode.lm` exposes to your Positron Copilot
-session:
-
-```r
-hal_models()                          # lists what vscode.lm has registered
-hal("explain this error", model = "claude-3-5-sonnet")
-```
-
-If models you expect are missing, that's a Positron / Copilot extension
-state issue -- restart Positron or sign in again from the Copilot pane.
+The vscode backend talks to Positron's `vscode.lm` API through the
+hal-bridge extension (`hal_install_bridge()`, `hal_bridge_status()`). It is
+deprecated: Positron 2026.12 removed the bundled Copilot Chat, so
+`vscode.lm` no longer has Copilot models. It still works where it did,
+warns once per session when used, and will be removed in a future hal
+release. Use the copilot backend for GitHub Copilot, in Positron too.
 
 ## Copilot: when to pick it
 

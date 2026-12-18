@@ -158,7 +158,12 @@ BRIDGE_VERSION <- "0.1.4"
 # Install
 # ------------------------------------------------------------------------------
 
-#' Install the hal-bridge Positron extension
+#' Install the hal-bridge Positron extension (deprecated)
+#'
+#' **Deprecated.** The vscode backend this extension serves is deprecated:
+#' Positron 2026.12 removed the bundled Copilot Chat, so `vscode.lm` has no
+#' Copilot models. Use the copilot or claude backend instead; see
+#' [hal_configure()]. Calling this function warns once per session.
 #'
 #' Installs the hal-bridge VSIX shipped with this hal release into Positron.
 #' No download, no GitHub auth, no SHA verification: the bytes installed are
@@ -185,11 +190,12 @@ BRIDGE_VERSION <- "0.1.4"
 #' @family setup functions
 #' @export
 hal_install_bridge <- function(local_path = NULL, force = FALSE) {
+  .hal_warn_vscode_deprecated()
   if (!.is_positron()) {
-    cli::cli_warn(c(
-      "!" = "{.fn hal_install_bridge} is intended for Positron sessions.",
-      "i" = "{.envvar POSITRON_VERSION} is not set; continuing anyway."
-    ))
+    # An alert, not a second warning: one action, one warning.
+    cli::cli_alert_info(
+      "{.envvar POSITRON_VERSION} is not set, so this is not a Positron session; continuing anyway."
+    )
   }
 
   vsix <- if (!is.null(local_path)) {
@@ -270,7 +276,10 @@ hal_install_bridge <- function(local_path = NULL, force = FALSE) {
 # Status
 # ------------------------------------------------------------------------------
 
-#' Check whether hal-bridge is installed and running
+#' Check whether hal-bridge is installed and running (deprecated)
+#'
+#' **Deprecated**, with the vscode backend; see [hal_install_bridge()].
+#' Calling this function warns once per session.
 #'
 #' Reads the bridge port file, pings the `/version` endpoint, and warns on
 #' version drift between the running bridge and the version this hal release
@@ -288,6 +297,7 @@ hal_install_bridge <- function(local_path = NULL, force = FALSE) {
 #' @family setup functions
 #' @export
 hal_bridge_status <- function() {
+  .hal_warn_vscode_deprecated()
   pf <- .hal_bridge_port_file()
   if (!file.exists(pf)) {
     cli::cli_alert_warning(c(

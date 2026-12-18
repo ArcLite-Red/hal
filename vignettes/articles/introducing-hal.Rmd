@@ -122,9 +122,9 @@ when you switch:
 
 | Backend | What it uses | Good for |
 |---|---|---|
-| **vscode** (default in Positron) | Positron's built-in language models via a bundled bridge extension | No extra install; reuses your Positron Copilot sign-in |
-| **copilot** | GitHub Copilot CLI | Many models, mid-session model switching, Plan/Autopilot modes |
+| **copilot** (default) | GitHub Copilot CLI | Many models, mid-session model switching, Plan/Autopilot modes |
 | **claude** | Claude Code CLI | Claude subscription users; quota visibility with `hal_quota()` |
+| **vscode** (deprecated) | Positron's built-in language models via a bundled bridge extension | Positron 2026.12 removed the bundled Copilot Chat, so it has no Copilot models there; it will be removed in a future release |
 
 ```{r}
 hal_configure(backend = "claude")

@@ -4,32 +4,28 @@
 
 #' Set up hal for your environment
 #'
-#' Interactive helper that picks the right backend for the host and walks
-#' through prerequisites. Two paths:
+#' Interactive helper that walks through a backend's prerequisites:
 #'
-#' - **Positron** (recommended): installs the hal-bridge extension from the
-#'   VSIX bundled with hal, so hal talks to `vscode.lm` directly. No
-#'   Node.js, no Copilot CLI, no GitHub CLI, no download -- the only
-#'   requirement is that you are signed in to GitHub Copilot inside
-#'   Positron itself (the account menu in the lower left).
-#' - **Other hosts** (RStudio, VS Code, command-line R): installs the
-#'   GitHub Copilot CLI (`gh copilot` extension preferred, npm
+#' - **GitHub Copilot** (the default, in every IDE including Positron):
+#'   installs the GitHub Copilot CLI (`gh copilot` extension preferred, npm
 #'   `@github/copilot` fallback).
-#'
 #' - **Claude Code**: verifies the `claude` CLI and points at the download
 #'   and one-time sign-in. hal does not install this one for you: Claude
 #'   Code's sign-in is an interactive browser flow, and installing it via
 #'   npm yields a shim whose output is unreliable when driven from R.
 #'
-#' Detection is via `POSITRON_VERSION`. Pass `backend = "copilot"` to force
-#' the Copilot CLI path inside Positron, or `backend = "claude"` to check the
-#' Claude Code CLI instead.
+#' - **vscode** (deprecated): installs the hal-bridge extension in
+#'   Positron. Positron 2026.12 removed the bundled Copilot Chat, so this
+#'   backend has no Copilot models there; it warns once per session and will
+#'   be removed in a future release.
+#'
+#' Pass `backend = "claude"` to check the Claude Code CLI instead.
 #'
 #' @param force Logical; re-run setup even if the backend is already ready.
 #' @param quiet Logical; suppress progress messages.
-#' @param backend Optional backend override (`"vscode"`, `"copilot"`,
-#'   `"claude"`). When `NULL`, picks `vscode` in Positron and `copilot`
-#'   elsewhere.
+#' @param backend Optional backend override (`"copilot"`, `"claude"`, or the
+#'   deprecated `"vscode"`). When `NULL`, uses the configured backend
+#'   (`copilot` unless set; see [hal_configure()]).
 #'
 #' @return Invisibly `TRUE` if the backend transport is available after
 #'   setup, `FALSE` otherwise.
@@ -41,17 +37,17 @@
 #' @export
 #' @examples
 #' \dontrun{
-#' hal_setup()                          # auto: vscode in Positron, copilot elsewhere
+#' hal_setup()                          # the configured backend (copilot by default)
 #' hal_setup(backend = "copilot")       # force the Copilot CLI path
 #' hal_setup(backend = "claude")        # check the Claude Code CLI
 #' }
 hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 
-  # Resolve which backend we're setting up. .hal_backend() picks vscode in
-  # Positron by default, copilot elsewhere; honors an explicit override.
+  # Resolve which backend we're setting up; honors an explicit override.
   b <- .hal_backend(backend)
 
   if (identical(b, "vscode")) {
+    .hal_warn_vscode_deprecated()
     return(.hal_setup_positron(force = force, quiet = quiet))
   }
 
@@ -137,7 +133,7 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
     if (install_result$status == 0L) {
       if (!quiet) cli::cli_alert_success("Copilot CLI installed via npm.")
 
-      if (!hal_available()) {
+      if (!hal_available(backend = "copilot")) {
         cli::cli_alert_warning(
           "CLI installed but not found on PATH. You may need to restart your IDE."
         )
@@ -221,8 +217,8 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 #' @return Invisibly TRUE/FALSE.
 #' @noRd
 .hal_setup_finish <- function(quiet) {
-  # Verify
-  if (!hal_available()) {
+  # Verify the Copilot CLI just set up, not whichever backend is configured.
+  if (!hal_available(backend = "copilot")) {
     cli::cli_alert_warning(
       "CLI reports ready but verification failed. Restart your IDE and try again."
     )
@@ -419,9 +415,9 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 .hal_setup_positron <- function(force = FALSE, quiet = FALSE) {
   cli::cli_h1("hal setup (Positron)")
   if (!quiet) {
-    cli::cli_alert_info(c(
-      "Positron detected -- the vscode backend skips the Copilot CLI entirely.",
-      " " = "Model traffic goes through the hal-bridge extension to vscode.lm."
+    cli::cli_alert_warning(c(
+      "The vscode backend is deprecated: Positron 2026.12 removed Copilot Chat, so {.code vscode.lm} may have no Copilot models.",
+      " " = "For GitHub Copilot, use {.code hal_setup(backend = \"copilot\")} instead."
     ))
   }
 
@@ -431,7 +427,7 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
     hal_bridge_status()
     if (!quiet) {
       cli::cli_alert_info(
-        "Try: {.code options(hal.backend = 'vscode'); hal('Hello!')}"
+        "To switch to Copilot: {.code hal_configure(backend = \"copilot\")}"
       )
     }
     return(invisible(TRUE))

@@ -34,10 +34,12 @@ test_that("hal_setup with force = TRUE attempts install even if available", {
   )
 })
 
-test_that(".hal_backend defaults to vscode in Positron, copilot elsewhere", {
+test_that(".hal_backend defaults to copilot, in Positron too", {
+  # The vscode backend is deprecated (Positron 2026.12 removed Copilot
+  # Chat), so Positron no longer selects it automatically.
   withr::with_envvar(c(POSITRON_VERSION = "test-1.0"), {
     withr::with_options(list(hal.backend = NULL), {
-      expect_identical(hal:::.hal_backend(), "vscode")
+      expect_identical(hal:::.hal_backend(), "copilot")
     })
   })
   withr::with_envvar(c(POSITRON_VERSION = ""), {

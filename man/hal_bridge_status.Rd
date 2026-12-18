@@ -2,7 +2,7 @@
 % Please edit documentation in R/bridge.R
 \name{hal_bridge_status}
 \alias{hal_bridge_status}
-\title{Check whether hal-bridge is installed and running}
+\title{Check whether hal-bridge is installed and running (deprecated)}
 \usage{
 hal_bridge_status()
 }
@@ -11,6 +11,10 @@ Invisibly returns \code{TRUE} if the bridge is reachable, \code{FALSE}
 otherwise. Always prints a status line as a side effect.
 }
 \description{
+\strong{Deprecated}, with the vscode backend; see \code{\link[=hal_install_bridge]{hal_install_bridge()}}.
+Calling this function warns once per session.
+}
+\details{
 Reads the bridge port file, pings the \verb{/version} endpoint, and warns on
 version drift between the running bridge and the version this hal release
 was pinned against.

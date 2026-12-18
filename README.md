@@ -8,34 +8,35 @@
 [![CRAN
 status](https://www.r-pkg.org/badges/version/hal)](https://CRAN.R-project.org/package=hal)
 [![R-CMD-check](https://github.com/ArcLite-Red/hal/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/ArcLite-Red/hal/actions/workflows/R-CMD-check.yaml)
-[![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
+[![Lifecycle:
+experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
 
 **A coding agent for R.** Not a chatbot – an agent that reads your code,
 searches your codebase, edits files, and runs commands. Zero API keys,
-three pluggable backends:
+two backends:
 
-- **vscode** *(default in Positron)* – talks to `vscode.lm` via the
-  bundled hal-bridge extension. No CLI install, no extra auth beyond
-  your Positron Copilot sign-in, and `eval_r` round-trips through R
-  directly without an MCP subprocess. The lowest-friction path.
-- **Copilot** – GitHub Copilot CLI in ACP mode. 17 models, flat
-  subscription, mid-session model switching with preserved context, Plan
-  / Autopilot modes.
+- **Copilot** *(default)* – GitHub Copilot CLI in ACP mode. 17 models,
+  flat subscription, mid-session model switching with preserved context,
+  Plan / Autopilot modes.
 - **Claude** – Anthropic Claude Code CLI. 3 models, 5-hour quota
   visibility via `hal_quota()`, plugs into the Claude Code skills /
   hooks / MCP ecosystem.
 
-If you’re in Positron, do nothing – `hal_setup()` installs the bridge
-from `inst/extdata/` in one call and you’re off. If you’re elsewhere,
-`hal_setup()` installs the Copilot CLI. Switch any time with
+`hal_setup()` installs the Copilot CLI, in any IDE. Switch any time with
 `hal_configure(backend = "...")`.
+
+The third backend, **vscode** (Positron’s `vscode.lm` through the
+hal-bridge extension), is deprecated: Positron 2026.12 removed the
+bundled Copilot Chat, so `vscode.lm` has no Copilot models. It still
+works where it did, warns once per session, and will be removed in a
+future release.
 
 Bullet features:
 
 - **Full coding agent** – file read/write, code search, shell commands
-  on Copilot and Claude; chat + `eval_r` + custom tools on vscode
-- **Pluggable backend** – one R interface, three transports
+  on Copilot and Claude
+- **Pluggable backend** – one R interface, several transports
 - **Zero API keys** – piggybacks on your existing Copilot / Claude
   subscription
 - **Custom tools via MCP / direct** – turn any R function into an
@@ -74,14 +75,12 @@ Or the development version from GitHub:
 pak::pak("ArcLite-Red/hal")
 ```
 
-`hal_setup()` walks you through the appropriate path. In Positron it
-installs the hal-bridge extension from the VSIX bundled with hal (no
-download, no GitHub auth); elsewhere it installs the Copilot CLI.
+`hal_setup()` walks you through installing the Copilot CLI and signing
+in.
 
 Pick a different backend explicitly if you want:
 
 ``` r
-hal_configure(backend = "vscode")    # Positron + hal-bridge extension
 hal_configure(backend = "copilot")   # GitHub Copilot CLI (ACP)
 hal_configure(backend = "claude")    # Anthropic Claude Code CLI
 ```
@@ -92,8 +91,8 @@ missing):
 ``` r
 hal_status()
 #> -- hal status ------------------------------------------------------
-#> i hal 0.1.4 | backend: "vscode" (auto: Positron detected)
-#> v hal-bridge 0.1.4 responding on port 51234.
+#> i hal 0.1.4 | backend: "copilot" (auto (default))
+#> v Copilot CLI 1.0.124 at copilot
 #> i No active session (one starts on your first hal() call).
 #> v Ready. Try: hal("Hello!")
 ```
@@ -249,7 +248,7 @@ chat$chat("Are any of those dependencies unnecessary?")
         v            v            v
      hal-bridge    GitHub      Anthropic
      vscode.lm    Copilot       Claude
-     (Positron)  17 models     3 models
+    (deprecated) 17 models     3 models
 
 All three transports converge on the same `hal_response` / `hal_turn` /
 `hal_tool_call` S3 objects, so your code doesn’t care which backend you

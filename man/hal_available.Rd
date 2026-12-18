@@ -7,7 +7,8 @@
 hal_available(backend = NULL)
 }
 \arguments{
-\item{backend}{Optional backend id (\code{"vscode"}, \code{"copilot"}, \code{"claude"}).
+\item{backend}{Optional backend id (\code{"copilot"}, \code{"claude"}, or the
+deprecated \code{"vscode"}).
 If \code{NULL}, uses the resolved default for this session.}
 }
 \value{
@@ -16,7 +17,8 @@ If \code{NULL}, uses the resolved default for this session.}
 \description{
 Dispatches by backend:
 \itemize{
-\item \code{vscode}: bridge port file exists and \verb{/version} responds.
+\item \code{vscode} (deprecated): bridge port file exists and \verb{/version}
+responds.
 \item \code{copilot}: Copilot CLI binary found and \code{--version} succeeds.
 \item \code{claude}: Claude CLI binary found and \code{--version} succeeds.
 }
