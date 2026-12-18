@@ -68,7 +68,7 @@ test_that("a failed copy warns and keeps the stamp, so the next run repairs it",
   dest <- withr::local_tempdir("hal_skill_dest_")
   copy(src, dest)
   local_mocked_bindings(.hal_copy_skill = function(skill, target) FALSE)
-  expect_warning(written <- copy(src, dest), class = "hal_skills_warning")
+  expect_length(capture_warnings(written <- copy(src, dest)), 2L)  # one per skill
   expect_length(written, 0)
   expect_true(file.exists(file.path(dest, "hal-a", ".hal-version")))
   expect_false(hal:::.hal_not_ours(file.path(dest, "hal-a")))
@@ -108,7 +108,7 @@ test_that("a failed first install still leaves a folder hal recognises and repai
   src <- local_skill_src()
   dest <- withr::local_tempdir("hal_skill_dest_")
   local_mocked_bindings(.hal_copy_skill = function(skill, target) FALSE)
-  expect_warning(copy(src, dest), class = "hal_skills_warning")
+  expect_length(capture_warnings(copy(src, dest)), 2L)  # one per skill
   expect_false(hal:::.hal_not_ours(file.path(dest, "hal-a")))
   expect_setequal(hal:::.hal_skills_state(dest, src)$outdated, c("hal-a", "hal-b"))
 

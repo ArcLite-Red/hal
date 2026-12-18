@@ -276,14 +276,70 @@ test_that("non-ASCII prompt text survives the stdin round-trip", {
 })
 
 test_that("the stdin temp file is removed after each prompt", {
+  # Windows can hold a file for a moment after the process exits, so there a
+  # leftover file is allowed only if it is still pending, and it must go
+  # once released. Elsewhere deletion is immediate. (Issue #16.)
   client <- mock_claude_client("echo")
   priv <- client$.__enclos_env__$private
+  on_windows <- .Platform$OS.type == "windows"
+  before <- list.files(tempdir(), pattern = "^hal_prompt_", full.names = TRUE)
   client$prompt("one")
-  expect_length(priv$prompt_files, 0L)
-  before <- list.files(tempdir(), pattern = "^hal_prompt_")
+  if (!on_windows) expect_length(priv$prompt_files, 0L)
   client$prompt("two")
-  after <- list.files(tempdir(), pattern = "^hal_prompt_")
-  expect_length(setdiff(after, before), 0L)
+  left <- setdiff(list.files(tempdir(), pattern = "^hal_prompt_", full.names = TRUE),
+                  before)
+  if (!on_windows) expect_length(left, 0L)
+  expect_true(all(normalizePath(left, mustWork = FALSE) %in%
+                    normalizePath(priv$prompt_files, mustWork = FALSE)))
+
+  client$stop()
+  deadline <- Sys.time() + 5   # however long Windows holds it, within reason
+  while (length(priv$prompt_files) && Sys.time() < deadline) {
+    Sys.sleep(0.1)
+    priv$cleanup_prompt_file(wait_ms = 0)
+  }
+  expect_length(priv$prompt_files, 0L)
+  expect_false(any(file.exists(left)))
+})
+
+test_that("only the prompt's own file is retried, and only once", {
+  # Retrying every pending file on every cleanup made a file that never
+  # frees (held by a timed-out CLI, say) cost about a second per prompt.
+  client <- mock_claude_client("echo")
+  priv <- client$.__enclos_env__$private
+  priv$process <- NULL
+  old <- withr::local_tempfile(pattern = "hal_prompt_old_", lines = "old")
+  own <- withr::local_tempfile(pattern = "hal_prompt_own_", lines = "own")
+  tries <- c(old = 0L, own = 0L)
+  frees_after <- c(old = Inf, own = 3L)     # own frees on its third attempt
+  local_mocked_bindings(.hal_unlink_files = function(files) {
+    keep <- character()
+    for (f in files) {
+      k <- if (f == old) "old" else "own"
+      tries[[k]] <<- tries[[k]] + 1L
+      if (tries[[k]] >= frees_after[[k]]) unlink(f) else keep <- c(keep, f)
+    }
+    keep
+  })
+
+  priv$prompt_files <- c(old, own)
+  priv$cleanup_prompt_file(retry_file = own, retry_ms = 1)
+  expect_identical(tries[["own"]], 3L)       # failed twice, then deleted
+  expect_identical(tries[["old"]], 1L)       # one attempt, no waiting
+  expect_identical(priv$prompt_files, old)
+
+  # A file that never frees: one try plus five retries, then left pending.
+  frees_after[["own"]] <- Inf
+  tries[] <- 0L
+  priv$prompt_files <- c(old, own)
+  priv$cleanup_prompt_file(retry_file = own, retry_ms = 1)
+  expect_identical(tries[["own"]], 6L)
+  expect_setequal(priv$prompt_files, c(old, own))
+
+  # Later cleanups (next prompt's start, stop()) try each once, no retries.
+  tries[] <- 0L
+  priv$cleanup_prompt_file()
+  expect_identical(unname(tries), c(1L, 1L))
 })
 
 test_that("the stdin temp file is removed when a prompt fails", {
