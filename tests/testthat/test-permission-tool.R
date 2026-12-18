@@ -648,4 +648,14 @@ test_that("hal_do() and hal_excel() hand the policy to their worker", {
   ), silent = TRUE)
 
   expect_identical(seen, list("auto-deny", "auto-deny"))
+
+  # On claude, the workers get the mapped policy, not the raw option.
+  withr::local_options(hal.backend = "claude", hal.permission_policy = "ask")
+  seen <- list()
+  try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
+  try(hal:::.hal_excel_translate_one(
+    list(cached = NA), data.frame(), list(), model = NULL, tol = 1e-8,
+    max_retries = 0L
+  ), silent = TRUE)
+  expect_identical(seen, list("auto-deny", "auto-deny"))
 })

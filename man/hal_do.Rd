@@ -41,6 +41,8 @@ and execute R code in the caller's environment.
 
 Spawns a disposable session -- does NOT pollute the main conversation.
 Governance controls (denylist, credential scanner, timeout) are enforced.
+The disposable session follows \code{permission_policy}; see \code{\link[=hal_configure]{hal_configure()}}
+for how it applies to these workers on each backend.
 }
 \section{Failure behavior}{
 
