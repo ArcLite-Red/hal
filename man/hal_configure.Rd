@@ -36,7 +36,9 @@ hal_configure(
 \item{stream_speed}{Character; \code{"instant"}, \code{"fast"}, \code{"medium"}, or
 \code{"slow"} (default: \code{"medium"}).}
 
-\item{default_model}{Character; default model identifier.}
+\item{default_model}{Character; default model identifier, for every
+backend. Overrides the \verb{HAL_MODEL_*} environment variables; see
+"Defaults from .Renviron".}
 
 \item{system_prompt}{Character; custom system prompt. Use \code{NULL} to keep
 the current prompt. The placeholder \code{{user}} is replaced with the
@@ -118,8 +120,9 @@ init (call \code{hal_reset()} to apply immediately).}
 Positron) talks to the hal-bridge extension over localhost HTTP fronting
 \code{vscode.lm}; \code{"copilot"} (default elsewhere) uses the GitHub Copilot CLI in
 ACP mode; \code{"claude"} uses Anthropic's Claude Code CLI via \code{claude -p} with
-session resume. Takes effect on next session init (call \code{hal_reset()} to
-apply immediately).}
+session resume. Overrides the \code{HAL_BACKEND} environment variable; see
+"Defaults from .Renviron". Takes effect on next session init (call
+\code{hal_reset()} to apply immediately).}
 
 \item{quiet}{Logical; suppress confirmation messages (default: FALSE).}
 }
@@ -130,6 +133,35 @@ Invisibly returns a list of changes made.
 Set display, governance, and session defaults. Settings persist for the
 duration of the R session via \code{options()}.
 }
+\section{Defaults from .Renviron}{
+
+\code{hal_configure()} lasts for the current R session. To set a default
+backend and model for every session, add environment variables to your
+\code{.Renviron} file, which you can open with \code{usethis::edit_r_environ()}:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{HAL_BACKEND=claude
+HAL_MODEL_CLAUDE=opus
+HAL_MODEL_COPILOT=gpt-5.2
+}\if{html}{\out{</div>}}
+\itemize{
+\item \code{HAL_BACKEND}: \code{copilot}, \code{claude} or \code{vscode}.
+\item \code{HAL_MODEL_COPILOT}, \code{HAL_MODEL_CLAUDE}, \code{HAL_MODEL_VSCODE}: the default
+model for that backend only, so switching backends picks up the matching
+model. \code{COPILOT_MODEL} is still read for copilot when
+\code{HAL_MODEL_COPILOT} is unset.
+}
+
+An R option wins over the environment variable: \code{backend} and
+\code{default_model} here (or \code{options(hal.backend = ...)} and
+\code{options(hal.default_model = ...)}) override them for the session. With
+neither set, hal picks the backend automatically (\code{vscode} in Positron,
+\code{copilot} elsewhere) and uses its built-in default model for that backend.
+\code{\link[=hal_status]{hal_status()}} and \code{\link[=hal_config]{hal_config()}} show each value and where it came from.
+
+R reads \code{.Renviron} at startup, so restart R after editing it. hal reads
+these variables but never writes \code{.Renviron}.
+}
+
 \section{What the safety settings do not stop}{
 
 \itemize{

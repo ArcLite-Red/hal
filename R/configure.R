@@ -14,7 +14,9 @@
 #' @param stream Logical; enable streaming typewriter output (default: TRUE).
 #' @param stream_speed Character; `"instant"`, `"fast"`, `"medium"`, or
 #'   `"slow"` (default: `"medium"`).
-#' @param default_model Character; default model identifier.
+#' @param default_model Character; default model identifier, for every
+#'   backend. Overrides the `HAL_MODEL_*` environment variables; see
+#'   "Defaults from .Renviron".
 #' @param system_prompt Character; custom system prompt. Use `NULL` to keep
 #'   the current prompt. The placeholder `{user}` is replaced with the
 #'   current login name.
@@ -80,11 +82,39 @@
 #'   Positron) talks to the hal-bridge extension over localhost HTTP fronting
 #'   `vscode.lm`; `"copilot"` (default elsewhere) uses the GitHub Copilot CLI in
 #'   ACP mode; `"claude"` uses Anthropic's Claude Code CLI via `claude -p` with
-#'   session resume. Takes effect on next session init (call `hal_reset()` to
-#'   apply immediately).
+#'   session resume. Overrides the `HAL_BACKEND` environment variable; see
+#'   "Defaults from .Renviron". Takes effect on next session init (call
+#'   `hal_reset()` to apply immediately).
 #' @param quiet Logical; suppress confirmation messages (default: FALSE).
 #'
 #' @return Invisibly returns a list of changes made.
+#'
+#' @section Defaults from .Renviron:
+#' `hal_configure()` lasts for the current R session. To set a default
+#' backend and model for every session, add environment variables to your
+#' `.Renviron` file, which you can open with `usethis::edit_r_environ()`:
+#'
+#' ```
+#' HAL_BACKEND=claude
+#' HAL_MODEL_CLAUDE=opus
+#' HAL_MODEL_COPILOT=gpt-5.2
+#' ```
+#'
+#' * `HAL_BACKEND`: `copilot`, `claude` or `vscode`.
+#' * `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE`, `HAL_MODEL_VSCODE`: the default
+#'   model for that backend only, so switching backends picks up the matching
+#'   model. `COPILOT_MODEL` is still read for copilot when
+#'   `HAL_MODEL_COPILOT` is unset.
+#'
+#' An R option wins over the environment variable: `backend` and
+#' `default_model` here (or `options(hal.backend = ...)` and
+#' `options(hal.default_model = ...)`) override them for the session. With
+#' neither set, hal picks the backend automatically (`vscode` in Positron,
+#' `copilot` elsewhere) and uses its built-in default model for that backend.
+#' [hal_status()] and [hal_config()] show each value and where it came from.
+#'
+#' R reads `.Renviron` at startup, so restart R after editing it. hal reads
+#' these variables but never writes `.Renviron`.
 #'
 #' @section What the safety settings do not stop:
 #' - **Tool calls run as you, with no sandbox.** `eval_r` runs in your R
@@ -325,7 +355,11 @@ hal_configure <- function(
 #'
 #' Returns a named list of all active settings.
 #'
-#' @return A named list of configuration values.
+#' @return A named list of configuration values. `backend` and
+#'   `default_model` are the values hal will use, and `backend_source` and
+#'   `default_model_source` say where each came from (an R option, an
+#'   environment variable, or hal's automatic default); see "Defaults from
+#'   .Renviron" in [hal_configure()].
 #'
 #' @examples
 #' cfg <- hal_config()
@@ -341,7 +375,9 @@ hal_config <- function() {
     stream_speed      = getOption("hal.stream_speed", "medium"),
     # Connection
     backend           = .hal_backend(),
-    default_model     = getOption("hal.default_model", NULL),
+    backend_source    = .hal_backend_setting()$source,
+    default_model     = .hal_model_setting()$value,
+    default_model_source = .hal_model_setting()$source,
     # Governance
     eval_denylist     = getOption("hal.eval_denylist",
                                  .HAL_DEFAULT_EVAL_DENYLIST),

@@ -9,7 +9,7 @@ test_that("hal_status returns a structured list with the expected fields", {
         expect_named(
           res,
           c("backend", "backend_source", "available", "detail",
-            "session_active", "model", "skills", "next_step")
+            "session_active", "model", "model_source", "skills", "next_step")
         )
         expect_true(res$skills %in% c("not installed", "out of date",
                                       "up to date", NA_character_))

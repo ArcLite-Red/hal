@@ -36,7 +36,8 @@ HalChat <- R6::R6Class(
 
     #' @description Create a new Copilot chat session.
     #' @param model Model identifier (e.g., `"claude-sonnet-5"`, `"gpt-5.2"`).
-    #'   If `NULL`, uses the server default.
+    #'   If `NULL`, uses hal's default model for the backend; see "Defaults
+    #'   from .Renviron" in [hal_configure()].
     #' @param system_prompt System prompt string.
     #' @param client A [HalClient] instance, or `NULL` to create one.
     #' @param echo Echo mode: `"none"`, `"output"`, or `"all"`.

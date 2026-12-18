@@ -19,8 +19,9 @@ hal_chat(
 }
 \arguments{
 \item{model}{Model identifier (e.g., \code{"claude-sonnet-5"}, \code{"gpt-5.2"}).
-Use \code{\link[=hal_models]{hal_models()}} to see available models. If \code{NULL}, falls back to
-the \code{COPILOT_MODEL} environment variable, then the server default.}
+Use \code{\link[=hal_models]{hal_models()}} to see available models. If \code{NULL}, uses hal's
+default model for the backend; see "Defaults from .Renviron" in
+\code{\link[=hal_configure]{hal_configure()}}.}
 
 \item{system_prompt}{System prompt string. Defaults to hal's built-in R
 assistant prompt. Pass a string to override, or set via

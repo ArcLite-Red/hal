@@ -6,8 +6,9 @@
 #' `HalChat$new()` but follows tidyverse naming conventions.
 #'
 #' @param model Model identifier (e.g., `"claude-sonnet-5"`, `"gpt-5.2"`).
-#'   Use [hal_models()] to see available models. If `NULL`, falls back to
-#'   the `COPILOT_MODEL` environment variable, then the server default.
+#'   Use [hal_models()] to see available models. If `NULL`, uses hal's
+#'   default model for the backend; see "Defaults from .Renviron" in
+#'   [hal_configure()].
 #' @param system_prompt System prompt string. Defaults to hal's built-in R
 #'   assistant prompt. Pass a string to override, or set via
 #'   `hal_configure(system_prompt = "...")`.

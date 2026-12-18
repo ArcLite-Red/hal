@@ -8,8 +8,12 @@ hal_status()
 }
 \value{
 Invisibly, a list with elements \code{backend}, \code{backend_source},
-\code{available}, \code{detail}, \code{session_active}, \code{model}, \code{skills}, and
-\code{next_step} (\code{NULL} when everything is ready). \code{skills} describes hal's
+\code{available}, \code{detail}, \code{session_active}, \code{model}, \code{model_source},
+\code{skills}, and \code{next_step} (\code{NULL} when everything is ready).
+\code{backend_source} and \code{model_source} say where each value came from: an
+R option, an environment variable such as \code{HAL_BACKEND} (see "Defaults
+from .Renviron" in \code{\link[=hal_configure]{hal_configure()}}), the active session, or hal's
+automatic default. \code{skills} describes hal's
 Posit Assistant skills in \verb{~/.posit/assistant/skills/}: \code{"not installed"},
 \code{"out of date"} (installed by an older hal), \code{"up to date"}, or \code{NA} when
 the backend option is invalid (the skills are not checked then) or the

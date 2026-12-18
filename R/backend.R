@@ -7,41 +7,96 @@
 #   copilot — GitHub Copilot CLI in ACP mode (default elsewhere; HalClient)
 #   claude  — Anthropic Claude Code CLI via claude -p / --resume (HalClientClaude)
 #
-# Users select via `hal_configure(backend = "...")` or set
-# `options(hal.backend = "...")` directly. When unset, the default is
-# resolved at call time -- vscode if running inside Positron, copilot
-# otherwise -- so existing Copilot-CLI users keep their setup while
-# Positron users get the zero-CLI path automatically.
+# Users select via `hal_configure(backend = "...")`, `options(hal.backend =
+# "...")`, or the HAL_BACKEND environment variable (usually set in
+# .Renviron). When none is set, the default is resolved at call time --
+# vscode if running inside Positron, copilot otherwise. The model follows
+# the same order: hal.default_model option, then HAL_MODEL_<BACKEND> (and
+# COPILOT_MODEL for copilot), then the built-in default. hal reads these
+# variables and never writes .Renviron.
+
+#' Where the backend setting comes from
+#'
+#' @return `list(value, source)`; `value` is not validated here.
+#' @keywords internal
+#' @noRd
+.hal_backend_setting <- function() {
+  opt <- getOption("hal.backend", NULL)
+  if (!is.null(opt) && !identical(opt, "")) {
+    return(list(value = opt, source = "hal.backend option"))
+  }
+  env <- Sys.getenv("HAL_BACKEND", "")
+  if (nzchar(env)) {
+    return(list(value = env, source = "HAL_BACKEND environment variable"))
+  }
+  if (.is_positron()) {
+    list(value = "vscode", source = "auto (Positron detected)")
+  } else {
+    list(value = "copilot", source = "auto (default)")
+  }
+}
 
 #' Resolve the active backend
 #'
-#' Honors an explicit argument or the `hal.backend` option first. If neither
-#' is set, picks a sensible default: `vscode` when inside Positron (the
-#' hal-bridge extension makes this the lowest-friction path), `copilot`
-#' otherwise (preserves behaviour for existing users on RStudio / VS Code /
-#' command-line R).
+#' Honors an explicit argument, then the `hal.backend` option, then the
+#' `HAL_BACKEND` environment variable. If none is set, picks `vscode` inside
+#' Positron and `copilot` otherwise.
 #'
 #' @return `"vscode"`, `"copilot"`, or `"claude"`.
 #' @keywords internal
 #' @noRd
 .hal_backend <- function(backend = NULL) {
-  b <- backend %||% getOption("hal.backend", NULL)
-  if (is.null(b) || identical(b, "")) {
-    b <- if (.is_positron()) "vscode" else "copilot"
+  if (!is.null(backend) && !identical(backend, "")) {
+    b <- backend
+    src <- "the backend argument"
+  } else {
+    setting <- .hal_backend_setting()
+    b <- setting$value
+    src <- setting$source
   }
-  if (!b %in% c("copilot", "claude", "vscode")) {
+  if (!(is.character(b) && length(b) == 1L && b %in% c("copilot", "claude", "vscode"))) {
     cli::cli_abort(c(
-      "Unknown hal backend: {.val {b}}.",
+      "Unknown hal backend: {.val {b}} (from {src}).",
       "i" = "Valid backends: {.val copilot}, {.val claude}, {.val vscode}."
     ))
   }
   b
 }
 
+#' Where the model setting for a backend comes from
+#'
+#' Order: the `hal.default_model` option, then `HAL_MODEL_<BACKEND>`, then
+#' (copilot only) `COPILOT_MODEL`, then the built-in default.
+#' @return `list(value, source)`.
+#' @keywords internal
+#' @noRd
+.hal_model_setting <- function(backend = NULL) {
+  b <- .hal_backend(backend)
+  opt <- getOption("hal.default_model", NULL)
+  if (is.character(opt) && length(opt) == 1L && !is.na(opt) && nzchar(opt)) {
+    return(list(value = opt, source = "hal.default_model option"))
+  }
+  .hal_model_env(b) %||%
+    list(value = .hal_default_model(b), source = paste("built-in default for", b))
+}
+
+#' The model set for `backend` by environment variable, or NULL
+#' @keywords internal
+#' @noRd
+.hal_model_env <- function(backend) {
+  vars <- c(paste0("HAL_MODEL_", toupper(backend)),
+            if (identical(backend, "copilot")) "COPILOT_MODEL")
+  for (v in vars) {
+    val <- Sys.getenv(v, "")
+    if (nzchar(val)) return(list(value = val, source = paste(v, "environment variable")))
+  }
+  NULL
+}
+
 #' Resolve the default model for a backend
 #'
-#' Per-backend defaults — free/cheap tier for each transport.
-#' Explicit `model` or `hal.default_model` option takes precedence.
+#' The built-in per-backend default, used when no option or environment
+#' variable sets one (see .hal_model_setting()).
 #' @keywords internal
 #' @noRd
 .hal_default_model <- function(backend = NULL) {
@@ -74,7 +129,7 @@
   args <- list(...)
 
   if (is.null(args$model) || identical(args$model, NA_character_)) {
-    args$model <- .hal_default_model(b)
+    args$model <- .hal_model_setting(b)$value
   }
 
   switch(b,

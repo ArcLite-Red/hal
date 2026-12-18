@@ -7,7 +7,11 @@
 hal_config()
 }
 \value{
-A named list of configuration values.
+A named list of configuration values. \code{backend} and
+\code{default_model} are the values hal will use, and \code{backend_source} and
+\code{default_model_source} say where each came from (an R option, an
+environment variable, or hal's automatic default); see "Defaults from
+.Renviron" in \code{\link[=hal_configure]{hal_configure()}}.
 }
 \description{
 Returns a named list of all active settings.
