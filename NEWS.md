@@ -1,5 +1,9 @@
 # hal (development version)
 
+* On Windows, the claude backend now retries briefly when it cannot delete
+  a prompt's temporary file right after the CLI exits, so fewer temporary
+  files are left behind until the next prompt (#16).
+
 * You can now set a default backend and model for every session in
   `.Renviron`: `HAL_BACKEND`, and `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE` or
   `HAL_MODEL_VSCODE` for each backend. R options still win. `hal_status()`

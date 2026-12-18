@@ -276,14 +276,42 @@ test_that("non-ASCII prompt text survives the stdin round-trip", {
 })
 
 test_that("the stdin temp file is removed after each prompt", {
+  # Windows can hold a file for a moment after the process exits, so a
+  # leftover file is allowed only if it is still pending for retry; stop()
+  # must then remove it. (Flaked on Windows CI before; issue #16.)
   client <- mock_claude_client("echo")
   priv <- client$.__enclos_env__$private
+  before <- list.files(tempdir(), pattern = "^hal_prompt_", full.names = TRUE)
   client$prompt("one")
-  expect_length(priv$prompt_files, 0L)
-  before <- list.files(tempdir(), pattern = "^hal_prompt_")
   client$prompt("two")
-  after <- list.files(tempdir(), pattern = "^hal_prompt_")
-  expect_length(setdiff(after, before), 0L)
+  left <- setdiff(list.files(tempdir(), pattern = "^hal_prompt_", full.names = TRUE),
+                  before)
+  expect_true(all(normalizePath(left) %in% normalizePath(priv$prompt_files)))
+  client$stop()
+  expect_length(priv$prompt_files, 0L)
+  expect_false(any(file.exists(left)))
+})
+
+test_that("a file Windows still holds is retried briefly before it is left pending", {
+  client <- mock_claude_client("echo")
+  priv <- client$.__enclos_env__$private
+  calls <- 0L
+  local_mocked_bindings(.hal_unlink_files = function(files) {
+    calls <<- calls + 1L
+    if (calls < 3L) files else { unlink(files); files[file.exists(files)] }
+  })
+  client$prompt("held")
+  expect_identical(calls, 3L)          # failed twice, then deleted
+  expect_length(priv$prompt_files, 0L)
+
+  calls <- 0L
+  local_mocked_bindings(.hal_unlink_files = function(files) { calls <<- calls + 1L; files })
+  client$prompt("held forever")
+  expect_identical(calls, 6L)          # one try plus five retries, then gives up
+  expect_length(priv$prompt_files, 1L) # still pending: retried on the next prompt
+  local_mocked_bindings(.hal_unlink_files = function(files) { unlink(files); files[file.exists(files)] })
+  client$stop()
+  expect_length(priv$prompt_files, 0L)
 })
 
 test_that("the stdin temp file is removed when a prompt fails", {

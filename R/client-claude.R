@@ -337,18 +337,28 @@ HalClientClaude <- R6::R6Class(
 
     # Remove pending stdin temp files. The CLI keeps its stdin handle open
     # until it exits, and Windows refuses to delete an open file, so give a
-    # just-finished process a moment to exit first. Files that still can't
-    # be removed (e.g. a timed-out CLI still running) stay in the pending
-    # list and are retried on the next prompt() or stop() -- the process is
-    # never killed just to free a temp file.
-    cleanup_prompt_file = function(wait_ms = 5000) {
+    # just-finished process a moment to exit first. Windows can also hold
+    # the file for a moment after the process exits (antivirus scanning, a
+    # handle closed late), so once the process has exited, retry briefly.
+    # Files that still can't be removed (e.g. a timed-out CLI still running)
+    # stay in the pending list and are retried on the next prompt() or
+    # stop() -- the process is never killed just to free a temp file.
+    cleanup_prompt_file = function(wait_ms = 5000, retries = 5L,
+                                   retry_ms = 100) {
       if (!length(private$prompt_files)) return(invisible(NULL))
       p <- private$process
       if (!is.null(p) && p$is_alive()) {
         tryCatch(p$wait(wait_ms), error = function(e) NULL)
       }
-      unlink(private$prompt_files)
-      private$prompt_files <- private$prompt_files[file.exists(private$prompt_files)]
+      remaining <- .hal_unlink_files(private$prompt_files)
+      if (is.null(p) || !p$is_alive()) {
+        for (i in seq_len(retries)) {
+          if (!length(remaining)) break
+          Sys.sleep(retry_ms / 1000)
+          remaining <- .hal_unlink_files(remaining)
+        }
+      }
+      private$prompt_files <- remaining
       invisible(NULL)
     },
     ipc_dir = NULL,
@@ -835,4 +845,15 @@ claude_available <- function() {
                             timeout = 10, error_on_status = FALSE)
     result$status == 0L && grepl("[0-9]", result$stdout)
   }, error = function(e) FALSE)
+}
+
+#' Delete files; return the ones that still exist
+#'
+#' Separate so tests can simulate Windows refusing to delete a file that a
+#' process still holds.
+#' @keywords internal
+#' @noRd
+.hal_unlink_files <- function(files) {
+  unlink(files)
+  files[file.exists(files)]
 }
