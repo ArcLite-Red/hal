@@ -190,12 +190,15 @@ hal_status <- function() {
     return(list(
       ok = FALSE,
       detail = "Bridge port file is malformed.",
-      next_step = "hal_install_bridge(force = TRUE)  # then fully restart Positron"
+      next_step = "hal_configure(backend = \"copilot\")  # vscode is deprecated"
     ))
   }
 
   ver <- tryCatch(
-    .hal_bridge_get_json(info$port, "/version")$version,
+    jsonlite::fromJSON(
+      sprintf("http://127.0.0.1:%d/version", info$port),
+      simplifyVector = TRUE
+    )$version,
     error = function(e) NULL
   )
   if (is.null(ver)) {
@@ -205,24 +208,6 @@ hal_status <- function() {
         "Bridge port file exists but nothing is answering on port %d.", info$port
       ),
       next_step = "Fully quit and reopen Positron (the bridge restarts on a cold start)"
-    ))
-  }
-
-  # Positron 2026.12+ has no Copilot models in vscode.lm, so a responding
-  # bridge is not enough: check it has any models (without the deprecation
-  # warning .hal_vscode_models() raises; hal_status() stays quiet).
-  mdl <- tryCatch(
-    .hal_bridge_get_json(info$port, "/models", token = info$token),
-    error = function(e) NULL
-  )
-  if (!length(mdl)) {
-    return(list(
-      ok = FALSE,
-      detail = sprintf(
-        "hal-bridge %s is responding on port %d but has no models (Positron 2026.12 removed Copilot Chat).",
-        ver, info$port
-      ),
-      next_step = "hal_configure(backend = \"copilot\")  # vscode is deprecated"
     ))
   }
 

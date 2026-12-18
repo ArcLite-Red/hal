@@ -1,16 +1,15 @@
 Package: hal
 Title: Agentic Coding Assistants
-Version: 0.1.4.9007
+Version: 0.1.4.9008
 Authors@R:
     person("Mark", "Dippold", , email = "arclitered@gmail.com", role = c("aut", "cre"))
 Description: A native R interface to agentic coding assistants. Talks
     directly to local command line interfaces ('GitHub Copilot',
-    'Anthropic' 'Claude Code') over standard input/output and to a local
-    'vscode.lm' bridge inside 'Positron', providing multi-model chat,
-    tool calling, and in-session R evaluation. Supports a single stateful
-    hal() session as well as disposable hal_ask() / hal_do() pipeline
-    verbs, plot capture so models can see graphics, verified data
-    transforms, and user-defined tools.
+    'Anthropic' 'Claude Code') over standard input/output, providing
+    multi-model chat, tool calling, and in-session R evaluation. Supports
+    a single stateful hal() session as well as disposable hal_ask() /
+    hal_do() pipeline verbs, plot capture so models can see graphics,
+    verified data transforms, and user-defined tools.
 License: MIT + file LICENSE
 URL: https://arclite-red.github.io/hal/, https://github.com/ArcLite-Red/hal
 BugReports: https://github.com/ArcLite-Red/hal/issues
