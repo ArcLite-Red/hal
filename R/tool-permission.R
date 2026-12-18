@@ -124,6 +124,23 @@
   if (decision$allow) "allow" else "deny"
 }
 
+#' The permission policy for a disposable worker (hal_do(), hal_excel()).
+#'
+#' Workers follow `hal.permission_policy`, like a `hal()` session. On claude,
+#' "ask" and function policies need the permission_prompt bridge, which only
+#' a `hal()` session sets up (#12), so workers there run as "auto-deny": they
+#' only need text back, and Claude would otherwise fail on the missing tool.
+#' @keywords internal
+#' @noRd
+.hal_worker_permission_policy <- function(backend = .hal_backend()) {
+  policy <- getOption("hal.permission_policy", "auto-allow")
+  if (identical(backend, "claude") &&
+      (is.function(policy) || identical(policy, "ask"))) {
+    return("auto-deny")
+  }
+  policy
+}
+
 #' Choose the ACP option to answer a Copilot `session/request_permission`.
 #'
 #' @param policy The client's permission_policy: "auto-allow", "auto-deny",
