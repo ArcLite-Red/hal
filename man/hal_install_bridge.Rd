@@ -38,6 +38,7 @@ hal_install_bridge(local_path = "~/Downloads/hal-bridge-dev.vsix")
 Other setup functions:
 \code{\link[=hal_available]{hal_available()}},
 \code{\link[=hal_bridge_status]{hal_bridge_status()}},
+\code{\link[=hal_install_skills]{hal_install_skills()}},
 \code{\link[=hal_model_info]{hal_model_info()}},
 \code{\link[=hal_models]{hal_models()}},
 \code{\link[=hal_setup]{hal_setup()}},

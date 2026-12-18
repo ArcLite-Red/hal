@@ -1,5 +1,14 @@
 # hal (development version)
 
+* New `hal_install_skills()` installs hal's Posit Assistant skills, starting
+  with `hal-second-opinion`, which has Posit Assistant ask another model
+  through `hal_ask()` and compare answers. It asks before writing to
+  `~/.posit/assistant/skills/` and, outside an interactive session, writes
+  only to a `dest` you name. It never replaces a folder it did not install.
+  When hal is attached interactively and the installed skills came from an
+  older hal, it prints a one-line notice (`options(hal.check_skills = FALSE)`
+  turns it off). `hal_status()` now reports the skills' state.
+
 * Help pages now link to related functions ("Other conversation functions",
   and so on), grouped as in the reference index, so `?hal_ask` leads to
   `hal_do()`, `hal_history()` and the rest of its group.

@@ -9,8 +9,10 @@ test_that("hal_status returns a structured list with the expected fields", {
         expect_named(
           res,
           c("backend", "backend_source", "available", "detail",
-            "session_active", "model", "next_step")
+            "session_active", "model", "skills", "next_step")
         )
+        expect_true(res$skills %in% c("not installed", "out of date",
+                                      "up to date", NA_character_))
         expect_identical(res$backend, "copilot")
         expect_false(res$available)
         expect_type(res$next_step, "character")
@@ -73,4 +75,29 @@ test_that("status keeps the setup step when Copilot is missing and Claude is too
   expect_false(res$ok)
   expect_match(res$next_step, "hal_setup()", fixed = TRUE)
   expect_no_match(res$next_step, "claude")
+})
+
+test_that("hal_status reports the skills state without making it the next step", {
+  local_mocked_bindings(.hal_skills_state = function(...) list(
+    dest = "d", installed = "hal-x", outdated = "hal-x", conflicts = character()
+  ))
+  withr::with_options(list(hal.backend = "copilot"), {
+    withr::with_envvar(c(COPILOT_CLI_PATH = ""), {
+      withr::with_path("", action = "replace", {
+        res <- suppressMessages(hal_status())
+      })
+    })
+  })
+  expect_identical(res$skills, "out of date")
+  expect_no_match(res$next_step, "hal_install_skills", fixed = TRUE)
+})
+
+test_that("the skills status line pluralises by the number of skills", {
+  # Regression: cli took the count from the one-element path, so two skills
+  # read "is from an older hal".
+  local_mocked_bindings(.hal_skills_state = function(...) list(
+    dest = "d", installed = c("hal-a", "hal-b"), outdated = c("hal-a", "hal-b"),
+    conflicts = character()
+  ))
+  expect_message(hal:::.hal_status_skills(), "are from an older hal")
 })

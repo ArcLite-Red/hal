@@ -8,8 +8,13 @@ hal_status()
 }
 \value{
 Invisibly, a list with elements \code{backend}, \code{backend_source},
-\code{available}, \code{detail}, \code{session_active}, \code{model}, and \code{next_step}
-(\code{NULL} when everything is ready).
+\code{available}, \code{detail}, \code{session_active}, \code{model}, \code{skills}, and
+\code{next_step} (\code{NULL} when everything is ready). \code{skills} describes hal's
+Posit Assistant skills in \verb{~/.posit/assistant/skills/}: \code{"not installed"},
+\code{"out of date"} (installed by an older hal), \code{"up to date"}, or \code{NA} when
+the backend option is invalid (the skills are not checked then) or the
+check itself failed. It never affects \code{next_step}; see
+\code{\link[=hal_install_skills]{hal_install_skills()}}.
 }
 \description{
 Prints a traffic-light report covering everything between you and a
@@ -34,6 +39,7 @@ Other setup functions:
 \code{\link[=hal_available]{hal_available()}},
 \code{\link[=hal_bridge_status]{hal_bridge_status()}},
 \code{\link[=hal_install_bridge]{hal_install_bridge()}},
+\code{\link[=hal_install_skills]{hal_install_skills()}},
 \code{\link[=hal_model_info]{hal_model_info()}},
 \code{\link[=hal_models]{hal_models()}},
 \code{\link[=hal_setup]{hal_setup()}}
