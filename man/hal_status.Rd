@@ -10,11 +10,10 @@ hal_status()
 Invisibly, a list with elements \code{backend}, \code{backend_source},
 \code{available}, \code{detail}, \code{session_active}, \code{model}, \code{skills}, and
 \code{next_step} (\code{NULL} when everything is ready). \code{skills} describes hal's
-Posit Assistant skills in \verb{~/.posit/assistant/skills/}: \code{"not installed"}
-(no skill there carries hal's stamp), \code{"out of date"} (some do, and a
-shipped skill's content hash differs from the deployed one, is missing,
-or a stamped skill is no longer shipped), or \code{"up to date"}. It never
-affects \code{next_step}; see \code{\link[=hal_install_skills]{hal_install_skills()}}.
+Posit Assistant skills in \verb{~/.posit/assistant/skills/}: \code{"not installed"},
+\code{"out of date"} (installed by an older hal), \code{"up to date"}, or \code{NA} when
+the check itself failed. It never affects \code{next_step}; see
+\code{\link[=hal_install_skills]{hal_install_skills()}}.
 }
 \description{
 Prints a traffic-light report covering everything between you and a

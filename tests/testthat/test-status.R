@@ -79,8 +79,7 @@ test_that("status keeps the setup step when Copilot is missing and Claude is too
 
 test_that("hal_status reports the skills state without making it the next step", {
   local_mocked_bindings(.hal_skills_state = function(...) list(
-    dest = "d", installed = TRUE, outdated = "hal-x", stale = character(),
-    out_of_date = TRUE
+    dest = "d", installed = "hal-x", outdated = "hal-x", conflicts = character()
   ))
   withr::with_options(list(hal.backend = "copilot"), {
     withr::with_envvar(c(COPILOT_CLI_PATH = ""), {

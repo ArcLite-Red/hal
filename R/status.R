@@ -20,11 +20,10 @@
 #' @return Invisibly, a list with elements `backend`, `backend_source`,
 #'   `available`, `detail`, `session_active`, `model`, `skills`, and
 #'   `next_step` (`NULL` when everything is ready). `skills` describes hal's
-#'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`
-#'   (no skill there carries hal's stamp), `"out of date"` (some do, and a
-#'   shipped skill's content hash differs from the deployed one, is missing,
-#'   or a stamped skill is no longer shipped), or `"up to date"`. It never
-#'   affects `next_step`; see [hal_install_skills()].
+#'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`,
+#'   `"out of date"` (installed by an older hal), `"up to date"`, or `NA` when
+#'   the check itself failed. It never affects `next_step`; see
+#'   [hal_install_skills()].
 #'
 #' @seealso [hal_setup()], [hal_available()], [hal_bridge_status()],
 #'   [hal_config()]
@@ -131,16 +130,15 @@ hal_status <- function() {
       "Posit Assistant skills: {.val {st$conflicts}} in {.path {st$dest}} {?is/are} not hal's, so hal leaves {?it/them} alone."
     )
   }
-  if (!st$installed) {
+  if (!length(st$installed)) {
     cli::cli_alert_info(
       "Posit Assistant skills: not installed ({.code hal_install_skills()} adds them)."
     )
     return("not installed")
   }
-  if (st$out_of_date) {
-    changed <- paste(c(st$outdated, st$stale), collapse = ", ")
+  if (length(st$outdated)) {
     cli::cli_alert_warning(
-      "Posit Assistant skills: out of date in {.path {st$dest}} ({changed}). Update with {.code hal_install_skills()}."
+      "Posit Assistant skills: {.val {st$outdated}} in {.path {st$dest}} {?is/are} from an older hal. Update with {.code hal_install_skills()}."
     )
     return("out of date")
   }

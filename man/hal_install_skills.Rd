@@ -4,32 +4,30 @@
 \alias{hal_install_skills}
 \title{Install hal's Posit Assistant skills}
 \usage{
-hal_install_skills(dest = NULL, force = FALSE, quiet = FALSE)
+hal_install_skills(dest = NULL, quiet = FALSE)
 }
 \arguments{
-\item{dest}{Destination skills directory, or \code{NULL} (the default) for
-\verb{~/.posit/assistant/skills/}, which needs an interactive yes. A leading \code{~}
-is resolved against your real user profile, as Posit Assistant does.}
-
-\item{force}{Copy every skill even when the deployed copy already matches.
-Default \code{FALSE}. A folder without hal's stamp is still skipped.}
+\item{dest}{Destination skills directory: one path, or \code{NULL} (the default)
+for \verb{~/.posit/assistant/skills/}, which needs an interactive yes. A
+leading \verb{~/} is resolved against your real user profile, as Posit
+Assistant does.}
 
 \item{quiet}{Suppress the per-skill messages. Default \code{FALSE}.}
 }
 \value{
 Invisibly, a character vector of the skill directories written
-(empty when everything was current, or when you answered no).
+(empty when you answered no).
 }
 \description{
 Copies the skills hal ships into a directory Posit Assistant searches, so
 the assistant can load them. Posit Assistant finds skills only in its own
 skill directories (by default \verb{~/.posit/assistant/skills/}), not in the R
-package library, so this copy is needed once per machine, and again after a
-hal upgrade changes a skill.
+package library, so this copy is needed once per machine, and again after
+upgrading hal.
 }
 \details{
 hal writes outside the R session's temporary directory only because you
-called this function, or opted in to automatic updates (below):
+called this function:
 \itemize{
 \item With \code{dest = NULL} in an interactive session, it shows which skills it
 will write to \verb{~/.posit/assistant/skills/} and asks first.
@@ -38,30 +36,21 @@ will write to \verb{~/.posit/assistant/skills/} and asks first.
 \item With an explicit \code{dest}, it writes there without asking.
 }
 
-Each deployed skill carries a \code{.hal-version} stamp recording the hal version
-and a content hash of the skill. A skill is copied only when that hash no
-longer matches the one hal ships (or with \code{force = TRUE}), so running this
-again is cheap. A new copy is made beside the old one and swapped in only
-when it is complete, so a failed copy leaves the old skill working. A
-\verb{hal-*} skill that hal deployed earlier but no longer ships is removed.
-A folder without hal's stamp is never touched, even one with the same name
-as a skill hal ships (hal warns and skips it). Posit Assistant picks up new
-or updated skills in your next conversation (start one with \verb{/new}).
+Each installed skill gets a \code{.hal-version} file recording the hal version
+that installed it. Running the function again replaces hal's copies with
+the current ones. A folder without that file is never touched, even one
+with the same name as a skill hal ships (hal warns and skips it). A skill
+that a later hal no longer ships is left in place; delete its folder to
+remove it. Posit Assistant picks up new or updated skills in your next
+conversation (start one with \verb{/new}).
 }
-\section{Keeping the skills up to date}{
+\section{Update notice}{
 
-When hal is attached in an interactive session and its skills are installed
-in \verb{~/.posit/assistant/skills/} but out of date, hal prints a one-line
-notice once per session; it does not ask or write anything. It says nothing
-when the skills were never installed or are current.
-\itemize{
-\item \code{options(hal.auto_update_skills = TRUE)} (off by default; set it in your
-\code{.Rprofile}) updates out-of-date skills at attach instead of printing the
-notice. Setting it is your permission for hal to write to
-\verb{~/.posit/assistant/skills/} on attach. It only updates skills that are
-already installed; it never installs them the first time.
-\item \code{options(hal.check_skills = FALSE)} turns the check off entirely.
-}
+When hal is attached in an interactive session and the skills installed in
+\verb{~/.posit/assistant/skills/} came from an older hal, it prints a one-line
+notice suggesting \code{hal_install_skills()}. It never writes or asks on
+attach, and says nothing when the skills were never installed.
+\code{options(hal.check_skills = FALSE)} turns the notice off.
 }
 
 \section{What this does not decide}{
@@ -74,12 +63,8 @@ precedence over the copy installed here.
 
 \examples{
 \dontrun{
-hal_install_skills()                  # asks, then copies new or updated skills
-hal_install_skills(force = TRUE)      # re-copy every skill (still asks)
+hal_install_skills()                           # asks, then copies
 hal_install_skills(dest = "~/.agents/skills")  # another searched directory
-
-# In .Rprofile, to keep installed skills current without being asked:
-options(hal.auto_update_skills = TRUE)
 }
 }
 \seealso{
