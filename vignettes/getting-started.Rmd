@@ -34,16 +34,15 @@ install.packages("hal")
 # pak::pak("ArcLite-Red/hal")
 
 library(hal)
-hal_setup()   # auto-picks the backend: bundled bridge in Positron,
-              # Copilot CLI elsewhere (walks through login)
+hal_setup()   # installs the Copilot CLI and walks through login
 hal_status()  # traffic-light report; tells you the next step if
               # anything is missing
 ```
 
-In Positron, `hal_setup()` installs the hal-bridge extension from the
-VSIX bundled inside hal — no download, no GitHub CLI. The only external
-requirement is being signed in to GitHub Copilot in Positron itself
-(account menu, lower left). Whenever something doesn't work, start with
+hal uses the GitHub Copilot CLI by default, in every IDE including
+Positron. (The older vscode backend, which went through Positron's
+Copilot sign-in, is deprecated: Positron 2026.12 removed the bundled
+Copilot Chat.) Whenever something doesn't work, start with
 `hal_status()`.
 
 ## Converse

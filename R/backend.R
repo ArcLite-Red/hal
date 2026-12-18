@@ -3,14 +3,15 @@
 # ==============================================================================
 #
 # hal supports three backends behind a single surface:
-#   vscode  — hal-bridge extension talking to vscode.lm (default in Positron)
-#   copilot — GitHub Copilot CLI in ACP mode (default elsewhere; HalClient)
+#   vscode  — hal-bridge extension talking to vscode.lm (deprecated: Positron
+#             2026.12 removed Copilot Chat, so vscode.lm has no Copilot models)
+#   copilot — GitHub Copilot CLI in ACP mode (the default; HalClient)
 #   claude  — Anthropic Claude Code CLI via claude -p / --resume (HalClientClaude)
 #
 # Users select via `hal_configure(backend = "...")`, `options(hal.backend =
 # "...")`, or the HAL_BACKEND environment variable (usually set in
-# .Renviron). When none is set, the default is resolved at call time --
-# vscode if running inside Positron, copilot otherwise. The model follows
+# .Renviron). When none is set, the default is copilot, in Positron too
+# (it used to be vscode there). The model follows
 # the same order: hal.default_model option, then HAL_MODEL_<BACKEND> (and
 # COPILOT_MODEL for copilot), then the built-in default. hal reads these
 # variables and never writes .Renviron.
@@ -30,18 +31,34 @@
   if (nzchar(env)) {
     return(list(value = env, source = "HAL_BACKEND environment variable"))
   }
-  if (.is_positron()) {
-    list(value = "vscode", source = "auto (Positron detected)")
-  } else {
-    list(value = "copilot", source = "auto (default)")
-  }
+  list(value = "copilot", source = "auto (default)")
+}
+
+# Session state for once-per-session deprecation warnings.
+.hal_deprecation_env <- new.env(parent = emptyenv())
+
+#' Warn, once per session, that the vscode backend is deprecated
+#'
+#' Called where the vscode backend is actually used (client creation, model
+#' listing, bridge install and status, setup), not where it is merely
+#' resolved, so hal_status() and hal_config() stay quiet.
+#' @keywords internal
+#' @noRd
+.hal_warn_vscode_deprecated <- function() {
+  if (isTRUE(.hal_deprecation_env$vscode)) return(invisible(FALSE))
+  .hal_deprecation_env$vscode <- TRUE
+  cli::cli_warn(c(
+    "The {.val vscode} backend is deprecated and will be removed in a future hal release.",
+    "i" = "Positron 2026.12 removed the bundled Copilot Chat, so {.code vscode.lm} has no Copilot models.",
+    "i" = "Use {.code hal_configure(backend = \"copilot\")} (GitHub Copilot CLI) or {.val claude} instead."
+  ), class = c("hal_deprecated_warning", "hal_warning"))
+  invisible(TRUE)
 }
 
 #' Resolve the active backend
 #'
 #' Honors an explicit argument, then the `hal.backend` option, then the
-#' `HAL_BACKEND` environment variable. If none is set, picks `vscode` inside
-#' Positron and `copilot` otherwise.
+#' `HAL_BACKEND` environment variable. If none is set, picks `copilot`.
 #'
 #' @return `"vscode"`, `"copilot"`, or `"claude"`.
 #' @keywords internal
@@ -146,6 +163,9 @@
   switch(b,
     copilot = do.call(HalClient$new, args),
     claude  = do.call(HalClientClaude$new, args),
-    vscode  = do.call(HalClientVSCode$new, args)
+    vscode  = {
+      .hal_warn_vscode_deprecated()
+      do.call(HalClientVSCode$new, args)
+    }
   )
 }

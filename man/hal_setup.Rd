@@ -11,41 +11,37 @@ hal_setup(force = FALSE, quiet = FALSE, backend = NULL)
 
 \item{quiet}{Logical; suppress progress messages.}
 
-\item{backend}{Optional backend override (\code{"vscode"}, \code{"copilot"},
-\code{"claude"}). When \code{NULL}, picks \code{vscode} in Positron and \code{copilot}
-elsewhere.}
+\item{backend}{Optional backend override (\code{"copilot"}, \code{"claude"}, or the
+deprecated \code{"vscode"}). When \code{NULL}, uses the configured backend
+(\code{copilot} unless set; see \code{\link[=hal_configure]{hal_configure()}}).}
 }
 \value{
 Invisibly \code{TRUE} if the backend transport is available after
 setup, \code{FALSE} otherwise.
 }
 \description{
-Interactive helper that picks the right backend for the host and walks
-through prerequisites. Two paths:
+Interactive helper that walks through a backend's prerequisites:
 }
 \details{
 \itemize{
-\item \strong{Positron} (recommended): installs the hal-bridge extension from the
-VSIX bundled with hal, so hal talks to \code{vscode.lm} directly. No
-Node.js, no Copilot CLI, no GitHub CLI, no download -- the only
-requirement is that you are signed in to GitHub Copilot inside
-Positron itself (the account menu in the lower left).
-\item \strong{Other hosts} (RStudio, VS Code, command-line R): installs the
-GitHub Copilot CLI (\verb{gh copilot} extension preferred, npm
+\item \strong{GitHub Copilot} (the default, in every IDE including Positron):
+installs the GitHub Copilot CLI (\verb{gh copilot} extension preferred, npm
 \verb{@github/copilot} fallback).
 \item \strong{Claude Code}: verifies the \code{claude} CLI and points at the download
 and one-time sign-in. hal does not install this one for you: Claude
 Code's sign-in is an interactive browser flow, and installing it via
 npm yields a shim whose output is unreliable when driven from R.
+\item \strong{vscode} (deprecated): installs the hal-bridge extension in
+Positron. Positron 2026.12 removed the bundled Copilot Chat, so this
+backend has no Copilot models there; it warns once per session and will
+be removed in a future release.
 }
 
-Detection is via \code{POSITRON_VERSION}. Pass \code{backend = "copilot"} to force
-the Copilot CLI path inside Positron, or \code{backend = "claude"} to check the
-Claude Code CLI instead.
+Pass \code{backend = "claude"} to check the Claude Code CLI instead.
 }
 \examples{
 \dontrun{
-hal_setup()                          # auto: vscode in Positron, copilot elsewhere
+hal_setup()                          # the configured backend (copilot by default)
 hal_setup(backend = "copilot")       # force the Copilot CLI path
 hal_setup(backend = "claude")        # check the Claude Code CLI
 }

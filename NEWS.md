@@ -1,5 +1,15 @@
 # hal (development version)
 
+* The vscode backend is deprecated and will be removed in a future
+  release. Positron 2026.12 removed the bundled Copilot Chat, so
+  `vscode.lm` has no Copilot models. Using it (including
+  `hal_install_bridge()` and `hal_bridge_status()`) warns once per
+  session, and `hal_status()` flags it. Use the copilot or claude backend.
+
+* The default backend is now copilot in Positron too; before, hal picked
+  vscode automatically inside Positron. Set `HAL_BACKEND=vscode` or
+  `options(hal.backend = "vscode")` to keep using it while it lasts.
+
 * The claude backend now retries briefly, once, when it cannot delete a
   prompt's temporary file right after the CLI exits. This mostly helps on
   Windows, which can hold a file for a moment after a process ends, so

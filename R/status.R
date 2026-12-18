@@ -71,6 +71,12 @@ hal_status <- function() {
     )))
   }
 
+  if (identical(backend, "vscode")) {
+    cli::cli_alert_warning(
+      "The {.val vscode} backend is deprecated (Positron 2026.12 removed Copilot Chat). Switch with {.code hal_configure(backend = \"copilot\")}."
+    )
+  }
+
   # ---- Transport check per backend -------------------------------------------
   probe <- switch(backend,
     vscode  = .hal_status_vscode(),

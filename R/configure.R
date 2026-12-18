@@ -78,11 +78,13 @@
 #' @param show_thoughts Logical; when TRUE, display the model's reasoning/thought
 #'   process before the response (default: FALSE). Takes effect on next session
 #'   init (call `hal_reset()` to apply immediately).
-#' @param backend Character; transport backend: `"vscode"` (default in
-#'   Positron) talks to the hal-bridge extension over localhost HTTP fronting
-#'   `vscode.lm`; `"copilot"` (default elsewhere) uses the GitHub Copilot CLI in
-#'   ACP mode; `"claude"` uses Anthropic's Claude Code CLI via `claude -p` with
-#'   session resume. Overrides the `HAL_BACKEND` environment variable; see
+#' @param backend Character; transport backend: `"copilot"` (the default)
+#'   uses the GitHub Copilot CLI in ACP mode; `"claude"` uses Anthropic's
+#'   Claude Code CLI via `claude -p` with session resume; `"vscode"`
+#'   (**deprecated**: Positron 2026.12 removed the bundled Copilot Chat, so
+#'   `vscode.lm` has no Copilot models) talks to the hal-bridge extension.
+#'   Using vscode warns once per session; it will be removed in a future
+#'   release. Overrides the `HAL_BACKEND` environment variable; see
 #'   "Defaults from .Renviron". Takes effect on next session init (call
 #'   `hal_reset()` to apply immediately).
 #' @param quiet Logical; suppress confirmation messages (default: FALSE).
@@ -100,7 +102,8 @@
 #' HAL_MODEL_COPILOT=gpt-5.2
 #' ```
 #'
-#' * `HAL_BACKEND`: `copilot`, `claude` or `vscode`.
+#' * `HAL_BACKEND`: `copilot` or `claude` (`vscode` still works but is
+#'   deprecated).
 #' * `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE`, `HAL_MODEL_VSCODE`: the default
 #'   model for that backend only, so switching backends picks up the matching
 #'   model. `COPILOT_MODEL` is still read for copilot when
@@ -109,8 +112,8 @@
 #' An R option wins over the environment variable: `backend` and
 #' `default_model` here (or `options(hal.backend = ...)` and
 #' `options(hal.default_model = ...)`) override them for the session. With
-#' neither set, hal picks the backend automatically (`vscode` in Positron,
-#' `copilot` elsewhere) and uses its built-in default model for that backend.
+#' neither set, hal uses the copilot backend and its built-in default model
+#' for that backend.
 #' [hal_status()] and [hal_config()] show each value and where it came from.
 #'
 #' R reads `.Renviron` at startup, so restart R after editing it. hal reads

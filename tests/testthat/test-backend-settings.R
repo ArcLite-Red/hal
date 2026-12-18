@@ -179,3 +179,43 @@ test_that("hal_status() reports the model's source when no session is active", {
   expect_identical(res$model, "opus")
   expect_identical(res$model_source, "HAL_MODEL_CLAUDE environment variable")
 })
+
+# ------------------------------------------------------------------------------
+# vscode deprecation
+# ------------------------------------------------------------------------------
+
+local_vscode_warning_unshown <- function(env = parent.frame()) {
+  dep <- hal:::.hal_deprecation_env
+  old <- dep$vscode
+  dep$vscode <- NULL
+  withr::defer(dep$vscode <- old, envir = env)
+}
+
+test_that("using the vscode backend warns that it is deprecated, once per session", {
+  local_vscode_warning_unshown()
+  local_mocked_bindings(HalClientVSCode = list(new = function(...) "client"))
+  expect_warning(hal:::.hal_make_client("vscode", quiet = TRUE),
+                 class = "hal_deprecated_warning")
+  expect_no_warning(hal:::.hal_make_client("vscode", quiet = TRUE))
+
+  local_vscode_warning_unshown()
+  td <- withr::local_tempdir()
+  withr::local_envvar(.bridge_env(td))
+  expect_warning(suppressMessages(hal_bridge_status()),
+                 class = "hal_deprecated_warning")
+})
+
+test_that("resolving or reporting the vscode backend does not warn", {
+  # hal_status() and hal_config() name the backend; only using it warns.
+  local_clean_settings()
+  local_vscode_warning_unshown()
+  withr::local_options(hal.backend = "vscode")
+  expect_no_warning(hal:::.hal_backend())
+  expect_no_warning(hal_config())
+})
+
+test_that("other backends never get the vscode deprecation warning", {
+  local_vscode_warning_unshown()
+  local_mocked_bindings(HalClientClaude = list(new = function(...) "client"))
+  expect_no_warning(hal:::.hal_make_client("claude", quiet = TRUE))
+})

@@ -39,6 +39,7 @@ hal_models <- function(client = NULL) {
   }
 
   if (is.null(client) && identical(.hal_backend(), "vscode")) {
+    .hal_warn_vscode_deprecated()
     return(.hal_vscode_models())
   }
 
@@ -133,6 +134,7 @@ hal_model_info <- function(id = NULL, client = NULL) {
   }
 
   if (is.null(client) && identical(.hal_backend(), "vscode")) {
+    .hal_warn_vscode_deprecated()
     df <- .hal_vscode_models()
     row <- df[df$id == id, , drop = FALSE]
     if (nrow(row) == 0) {

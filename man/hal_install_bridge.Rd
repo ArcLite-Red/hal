@@ -2,7 +2,7 @@
 % Please edit documentation in R/bridge.R
 \name{hal_install_bridge}
 \alias{hal_install_bridge}
-\title{Install the hal-bridge Positron extension}
+\title{Install the hal-bridge Positron extension (deprecated)}
 \usage{
 hal_install_bridge(local_path = NULL, force = FALSE)
 }
@@ -17,12 +17,17 @@ install is replaced.}
 Invisibly returns the installed VSIX path.
 }
 \description{
+\strong{Deprecated.} The vscode backend this extension serves is deprecated:
+Positron 2026.12 removed the bundled Copilot Chat, so \code{vscode.lm} has no
+Copilot models. Use the copilot or claude backend instead; see
+\code{\link[=hal_configure]{hal_configure()}}. Calling this function warns once per session.
+}
+\details{
 Installs the hal-bridge VSIX shipped with this hal release into Positron.
 No download, no GitHub auth, no SHA verification: the bytes installed are
 the bytes that shipped in \verb{inst/extdata/}. Reload Positron after
 installing to activate the bridge.
-}
-\details{
+
 The vscode backend (\code{hal_configure(backend = "vscode")}) requires this
 extension. Other backends (\code{copilot}, \code{claude}) do not.
 }

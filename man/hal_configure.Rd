@@ -116,11 +116,13 @@ shown on first session init (default: FALSE).}
 process before the response (default: FALSE). Takes effect on next session
 init (call \code{hal_reset()} to apply immediately).}
 
-\item{backend}{Character; transport backend: \code{"vscode"} (default in
-Positron) talks to the hal-bridge extension over localhost HTTP fronting
-\code{vscode.lm}; \code{"copilot"} (default elsewhere) uses the GitHub Copilot CLI in
-ACP mode; \code{"claude"} uses Anthropic's Claude Code CLI via \code{claude -p} with
-session resume. Overrides the \code{HAL_BACKEND} environment variable; see
+\item{backend}{Character; transport backend: \code{"copilot"} (the default)
+uses the GitHub Copilot CLI in ACP mode; \code{"claude"} uses Anthropic's
+Claude Code CLI via \code{claude -p} with session resume; \code{"vscode"}
+(\strong{deprecated}: Positron 2026.12 removed the bundled Copilot Chat, so
+\code{vscode.lm} has no Copilot models) talks to the hal-bridge extension.
+Using vscode warns once per session; it will be removed in a future
+release. Overrides the \code{HAL_BACKEND} environment variable; see
 "Defaults from .Renviron". Takes effect on next session init (call
 \code{hal_reset()} to apply immediately).}
 
@@ -144,7 +146,8 @@ HAL_MODEL_CLAUDE=opus
 HAL_MODEL_COPILOT=gpt-5.2
 }\if{html}{\out{</div>}}
 \itemize{
-\item \code{HAL_BACKEND}: \code{copilot}, \code{claude} or \code{vscode}.
+\item \code{HAL_BACKEND}: \code{copilot} or \code{claude} (\code{vscode} still works but is
+deprecated).
 \item \code{HAL_MODEL_COPILOT}, \code{HAL_MODEL_CLAUDE}, \code{HAL_MODEL_VSCODE}: the default
 model for that backend only, so switching backends picks up the matching
 model. \code{COPILOT_MODEL} is still read for copilot when
@@ -154,8 +157,8 @@ model. \code{COPILOT_MODEL} is still read for copilot when
 An R option wins over the environment variable: \code{backend} and
 \code{default_model} here (or \code{options(hal.backend = ...)} and
 \code{options(hal.default_model = ...)}) override them for the session. With
-neither set, hal picks the backend automatically (\code{vscode} in Positron,
-\code{copilot} elsewhere) and uses its built-in default model for that backend.
+neither set, hal uses the copilot backend and its built-in default model
+for that backend.
 \code{\link[=hal_status]{hal_status()}} and \code{\link[=hal_config]{hal_config()}} show each value and where it came from.
 
 R reads \code{.Renviron} at startup, so restart R after editing it. hal reads
