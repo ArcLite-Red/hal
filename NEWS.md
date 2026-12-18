@@ -1,5 +1,15 @@
 # hal (development version)
 
+* You can now set a default backend and model for every session in
+  `.Renviron`: `HAL_BACKEND`, and `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE` or
+  `HAL_MODEL_VSCODE` for each backend. R options still win. `hal_status()`
+  and `hal_config()` report where each value came from. hal never writes
+  `.Renviron`; see "Defaults from .Renviron" in `?hal_configure`.
+
+* `COPILOT_MODEL` now applies only to the copilot backend. Before, `hal()`
+  sessions sent it to claude and vscode too, while `hal_do()` and
+  `hal_excel()` ignored it.
+
 * New `hal_install_skills()` installs hal's Posit Assistant skills, starting
   with `hal-second-opinion`, which has Posit Assistant ask another model
   through `hal_ask()` and compare answers. It asks before writing to

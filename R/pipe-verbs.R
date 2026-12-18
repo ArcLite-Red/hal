@@ -319,7 +319,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   fail_return <- if (standalone) invisible(NULL) else .data
   chat <- tryCatch(
     HalChat$new(
-      model = .model %||% getOption("hal.default_model"),
+      model = .model,  # NULL: .hal_make_client() resolves the default
       system_prompt = sys_prompt,
       echo = "none",
       quiet = TRUE

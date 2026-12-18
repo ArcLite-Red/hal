@@ -21,8 +21,9 @@ Copilot CLI, and Anthropic Claude Code. You pick per session; everything else
 -- pipe verbs, custom tools, `use_env`, governance -- works the same.
 
 The default is resolved at call time: `vscode` if you're inside Positron
-(`POSITRON_VERSION` is set), `copilot` otherwise. Set `options(hal.backend =
-"...")` to override globally.
+(`POSITRON_VERSION` is set), `copilot` otherwise. To pick a backend and
+model for every session, set them in `.Renviron`; see "Defaults from
+.Renviron" in `?hal_configure`.
 
 | | vscode | Copilot | Claude |
 |---|---|---|---|

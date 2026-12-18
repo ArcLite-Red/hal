@@ -46,12 +46,9 @@
     tryCatch(session$chat$get_client()$stop(), error = function(e) NULL)
   }
 
-  # Resolve model from option/env; backend factory fills in a sensible default
-  # (Copilot: server default; Claude: Haiku 4.5).
-  model <- model %||%
-    getOption("hal.default_model") %||%
-    Sys.getenv("COPILOT_MODEL", unset = NA_character_)
-  if (is.na(model)) model <- NULL
+  # Resolve model: option, then the backend's environment variable, then the
+  # built-in default (see .hal_model_setting()).
+  model <- model %||% .hal_model_setting()$value
 
   # Resolve mode from option (before system prompt, so prompt is mode-aware)
   mode <- mode %||% getOption("hal.mode", NULL)

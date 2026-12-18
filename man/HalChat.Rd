@@ -83,7 +83,8 @@ Other chat functions:
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{model}}{Model identifier (e.g., \code{"claude-sonnet-5"}, \code{"gpt-5.2"}).
-If \code{NULL}, uses the server default.}
+If \code{NULL}, uses hal's default model for the backend; see "Defaults
+from .Renviron" in \code{\link[=hal_configure]{hal_configure()}}.}
       \item{\code{system_prompt}}{System prompt string.}
       \item{\code{client}}{A \link{HalClient} instance, or \code{NULL} to create one.}
       \item{\code{echo}}{Echo mode: \code{"none"}, \code{"output"}, or \code{"all"}.}

@@ -18,8 +18,12 @@
 #' paste into a bug report.
 #'
 #' @return Invisibly, a list with elements `backend`, `backend_source`,
-#'   `available`, `detail`, `session_active`, `model`, `skills`, and
-#'   `next_step` (`NULL` when everything is ready). `skills` describes hal's
+#'   `available`, `detail`, `session_active`, `model`, `model_source`,
+#'   `skills`, and `next_step` (`NULL` when everything is ready).
+#'   `backend_source` and `model_source` say where each value came from: an
+#'   R option, an environment variable such as `HAL_BACKEND` (see "Defaults
+#'   from .Renviron" in [hal_configure()]), the active session, or hal's
+#'   automatic default. `skills` describes hal's
 #'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`,
 #'   `"out of date"` (installed by an older hal), `"up to date"`, or `NA` when
 #'   the backend option is invalid (the skills are not checked then) or the
@@ -40,26 +44,29 @@ hal_status <- function() {
 
   # ---- Package + backend resolution -----------------------------------------
   version <- as.character(utils::packageVersion("hal"))
-  backend_opt <- getOption("hal.backend", NULL)
   backend <- tryCatch(.hal_backend(), error = function(e) NA_character_)
-  backend_source <- if (!is.null(backend_opt) && nzchar(backend_opt)) {
-    "hal.backend option"
-  } else if (.is_positron()) {
-    "auto (Positron detected)"
-  } else {
-    "auto (default)"
-  }
+  backend_setting <- .hal_backend_setting()
+  backend_source <- backend_setting$source
 
   cli::cli_alert_info("hal {version} | backend: {.val {backend}} ({backend_source})")
 
   if (is.na(backend)) {
-    next_step <- "Set a valid backend: hal_configure(backend = \"vscode\"|\"copilot\"|\"claude\")"
-    cli::cli_alert_danger("Backend option is invalid.")
+    bad <- paste(format(backend_setting$value), collapse = " ")
+    next_step <- if (identical(backend_source, "HAL_BACKEND environment variable")) {
+      "Fix HAL_BACKEND in .Renviron (usethis::edit_r_environ()), then restart R"
+    } else {
+      "Set a valid backend: hal_configure(backend = \"vscode\"|\"copilot\"|\"claude\")"
+    }
+    detail <- sprintf("invalid backend %s from %s", bad, backend_source)
+    cli::cli_alert_danger(
+      "Backend {.val {bad}} from {backend_source} is not valid: use {.val copilot}, {.val claude} or {.val vscode}."
+    )
     cli::cli_alert_info("Next step: {.code {next_step}}")
     return(invisible(list(
       backend = NA_character_, backend_source = backend_source,
-      available = FALSE, detail = "invalid backend option",
-      session_active = FALSE, model = NULL, skills = NA_character_,
+      available = FALSE, detail = detail,
+      session_active = FALSE, model = NULL, model_source = NA_character_,
+      skills = NA_character_,
       next_step = next_step
     )))
   }
@@ -80,20 +87,19 @@ hal_status <- function() {
   # ---- Session state ----------------------------------------------------------
   session <- tryCatch(.hal_get_session(), error = function(e) NULL)
   session_active <- !is.null(session) && !is.null(session$chat)
-  model <- if (session_active) {
-    session$model
-  } else {
-    getOption("hal.default_model", NULL)
-  }
-
   if (session_active) {
+    model <- session$model
+    model_source <- "active session"
     n_turns <- tryCatch(length(session$chat$get_turns()), error = function(e) NA_integer_)
     cli::cli_alert_success(
-      "Session active | model: {.val {model %||% 'backend default'}} | turns: {n_turns}"
+      "Session active | model: {.val {model}} | turns: {n_turns}"
     )
   } else {
+    setting <- .hal_model_setting(backend)
+    model <- setting$value
+    model_source <- setting$source
     cli::cli_alert_info(
-      "No active session (one starts on your first {.code hal()} call). Model: {.val {model %||% 'backend default'}}"
+      "No active session (one starts on your first {.code hal()} call). Model: {.val {model}} ({model_source})"
     )
   }
 
@@ -115,6 +121,7 @@ hal_status <- function() {
     detail = probe$detail,
     session_active = session_active,
     model = model,
+    model_source = model_source,
     skills = skills,
     next_step = next_step
   ))
