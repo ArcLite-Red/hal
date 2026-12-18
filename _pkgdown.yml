@@ -114,6 +114,7 @@ reference:
       - hal_model_info
       - hal_install_bridge
       - hal_bridge_status
+      - hal_install_skills
 
   - title: "Data Objects"
     desc: "S3 classes for responses, turns, and tool calls."

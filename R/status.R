@@ -18,8 +18,13 @@
 #' paste into a bug report.
 #'
 #' @return Invisibly, a list with elements `backend`, `backend_source`,
-#'   `available`, `detail`, `session_active`, `model`, and `next_step`
-#'   (`NULL` when everything is ready).
+#'   `available`, `detail`, `session_active`, `model`, `skills`, and
+#'   `next_step` (`NULL` when everything is ready). `skills` describes hal's
+#'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`
+#'   (no skill there carries hal's stamp), `"out of date"` (some do, and a
+#'   shipped skill's content hash differs from the deployed one, is missing,
+#'   or a stamped skill is no longer shipped), or `"up to date"`. It never
+#'   affects `next_step`; see [hal_install_skills()].
 #'
 #' @seealso [hal_setup()], [hal_available()], [hal_bridge_status()],
 #'   [hal_config()]
@@ -54,7 +59,8 @@ hal_status <- function() {
     return(invisible(list(
       backend = NA_character_, backend_source = backend_source,
       available = FALSE, detail = "invalid backend option",
-      session_active = FALSE, model = NULL, next_step = next_step
+      session_active = FALSE, model = NULL, skills = NA_character_,
+      next_step = next_step
     )))
   }
 
@@ -91,6 +97,9 @@ hal_status <- function() {
     )
   }
 
+  # ---- Posit Assistant skills (informational; never the next step) -----------
+  skills <- .hal_status_skills()
+
   # ---- Verdict ----------------------------------------------------------------
   next_step <- if (isTRUE(probe$ok)) NULL else probe$next_step
   if (is.null(next_step)) {
@@ -106,8 +115,32 @@ hal_status <- function() {
     detail = probe$detail,
     session_active = session_active,
     model = model,
+    skills = skills,
     next_step = next_step
   ))
+}
+
+#' Report hal's Posit Assistant skills and return their state label
+#' @keywords internal
+#' @noRd
+.hal_status_skills <- function() {
+  st <- tryCatch(.hal_skills_state(), error = function(e) NULL)
+  if (is.null(st)) return(NA_character_)
+  if (!st$installed) {
+    cli::cli_alert_info(
+      "Posit Assistant skills: not installed ({.code hal_install_skills()} adds them)."
+    )
+    return("not installed")
+  }
+  if (st$out_of_date) {
+    changed <- paste(c(st$outdated, st$stale), collapse = ", ")
+    cli::cli_alert_warning(
+      "Posit Assistant skills: out of date in {.path {st$dest}} ({changed}). Update with {.code hal_install_skills()}."
+    )
+    return("out of date")
+  }
+  cli::cli_alert_success("Posit Assistant skills: up to date in {.path {st$dest}}.")
+  "up to date"
 }
 
 # ------------------------------------------------------------------------------

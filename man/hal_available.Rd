@@ -40,6 +40,7 @@ vscode-backend diagnostics.
 Other setup functions:
 \code{\link[=hal_bridge_status]{hal_bridge_status()}},
 \code{\link[=hal_install_bridge]{hal_install_bridge()}},
+\code{\link[=hal_install_skills]{hal_install_skills()}},
 \code{\link[=hal_model_info]{hal_model_info()}},
 \code{\link[=hal_models]{hal_models()}},
 \code{\link[=hal_setup]{hal_setup()}},
