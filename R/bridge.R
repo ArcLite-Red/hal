@@ -248,9 +248,7 @@ hal_install_bridge <- function(local_path = NULL, force = FALSE) {
 #'
 #' @keywords internal
 #' @noRd
-# `timeout` (seconds) bounds the whole request: a frozen extension host can
-# accept the connection and never reply, which would otherwise block R.
-.hal_bridge_get_json <- function(port, path, token = NULL, timeout = 10) {
+.hal_bridge_get_json <- function(port, path, token = NULL) {
   if (!requireNamespace("curl", quietly = TRUE)) {
     cli::cli_abort("Package {.pkg curl} is required.")
   }
@@ -261,7 +259,6 @@ hal_install_bridge <- function(local_path = NULL, force = FALSE) {
     headers <- c(headers, "Authorization" = paste("Bearer", token))
   }
   do.call(curl::handle_setheaders, c(list(handle = h), as.list(headers)))
-  curl::handle_setopt(h, timeout = timeout, connecttimeout = min(timeout, 5))
   resp <- curl::curl_fetch_memory(url, handle = h)
   if (resp$status_code >= 400L) {
     msg <- switch(as.character(resp$status_code),
