@@ -414,12 +414,8 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 #' @noRd
 .hal_setup_positron <- function(force = FALSE, quiet = FALSE) {
   cli::cli_h1("hal setup (Positron)")
-  if (!quiet) {
-    cli::cli_alert_warning(c(
-      "The vscode backend is deprecated: Positron 2026.12 removed Copilot Chat, so {.code vscode.lm} may have no Copilot models.",
-      " " = "For GitHub Copilot, use {.code hal_setup(backend = \"copilot\")} instead."
-    ))
-  }
+  # The deprecation itself is the warning hal_setup() raised before calling
+  # this; one action, one message.
 
   # Fast path: bridge already installed and reachable?
   if (!force && hal_available(backend = "vscode")) {

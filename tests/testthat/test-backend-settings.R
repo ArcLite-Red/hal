@@ -250,6 +250,44 @@ test_that("hal_status() on vscode: a responding bridge with no models is not rea
   expect_null(res$next_step)
 })
 
+test_that("hal_status() on vscode reports a failed model request as itself", {
+  # Regression: any /models error (busy bridge, rotated token) was reported
+  # as "no models, switch to copilot".
+  local_clean_settings()
+  local_vscode_warning_unshown()
+  td <- withr::local_tempdir()
+  withr::local_envvar(c(.bridge_env(td), POSITRON_VERSION = "2026.12"))
+  withr::local_options(hal.backend = "vscode")
+  .write_port_file(list(port = 1234L, token = "t"))
+  local_mocked_bindings(
+    .hal_bridge_get_json = function(port, path, token = NULL, timeout = 10) {
+      if (path == "/version") return(list(version = hal:::BRIDGE_VERSION))
+      cli::cli_abort(c("hal-bridge HTTP 429",
+                       "x" = "Bridge is at its concurrency limit. Wait and retry."))
+    },
+    .hal_status_skills = function() NA_character_
+  )
+  res <- suppressMessages(hal_status())
+  expect_true(res$available)
+  expect_match(res$detail, "concurrency limit", fixed = TRUE)
+  expect_no_match(res$detail, "no models", fixed = TRUE)
+})
+
+test_that("a bridge that accepts but never replies times out instead of hanging", {
+  skip_on_cran()
+  port <- NULL
+  srv <- NULL
+  for (p in sample(41000:49000, 20)) {
+    srv <- tryCatch(serverSocket(p), error = function(e) NULL)
+    if (!is.null(srv)) { port <- p; break }
+  }
+  skip_if(is.null(srv), "no free local port")
+  on.exit(close(srv), add = TRUE)
+  started <- Sys.time()
+  expect_error(hal:::.hal_bridge_get_json(port, "/version", timeout = 1))
+  expect_lt(as.numeric(difftime(Sys.time(), started, units = "secs")), 15)
+})
+
 test_that("hal_setup()'s Copilot path verifies Copilot, not the configured backend", {
   # Regression: it called hal_available() with no backend, so a user with
   # HAL_BACKEND=vscode had a working Copilot install reported as failed.

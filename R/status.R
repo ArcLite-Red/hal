@@ -190,7 +190,7 @@ hal_status <- function() {
     return(list(
       ok = FALSE,
       detail = "Bridge port file is malformed.",
-      next_step = "hal_install_bridge(force = TRUE)  # then fully restart Positron"
+      next_step = "hal_configure(backend = \"copilot\")  # vscode is deprecated"
     ))
   }
 
@@ -210,12 +210,18 @@ hal_status <- function() {
 
   # Positron 2026.12+ has no Copilot models in vscode.lm, so a responding
   # bridge is not enough: check it has any models (without the deprecation
-  # warning .hal_vscode_models() raises; hal_status() stays quiet).
+  # warning .hal_vscode_models() raises; hal_status() stays quiet). Only a
+  # successful, empty list means "no models"; a failed request (token
+  # rotated, concurrency limit, old bridge) is reported as itself.
   mdl <- tryCatch(
     .hal_bridge_get_json(info$port, "/models", token = info$token),
-    error = function(e) NULL
+    error = function(e) e
   )
-  if (!length(mdl)) {
+  note <- ""
+  if (inherits(mdl, "error")) {
+    why <- gsub("\\s*\n\\s*", " ", cli::ansi_strip(conditionMessage(mdl)))
+    note <- paste0(" Could not list its models: ", trimws(why))
+  } else if (!length(mdl)) {
     return(list(
       ok = FALSE,
       detail = sprintf(
@@ -230,8 +236,8 @@ hal_status <- function() {
     return(list(
       ok = TRUE,
       detail = sprintf(
-        "hal-bridge %s responding on port %d (hal expects %s -- consider updating).",
-        ver, info$port, BRIDGE_VERSION
+        "hal-bridge %s responding on port %d (hal expects %s -- consider updating).%s",
+        ver, info$port, BRIDGE_VERSION, note
       ),
       next_step = NULL
     ))
@@ -239,7 +245,7 @@ hal_status <- function() {
 
   list(
     ok = TRUE,
-    detail = sprintf("hal-bridge %s responding on port %d.", ver, info$port),
+    detail = sprintf("hal-bridge %s responding on port %d.%s", ver, info$port, note),
     next_step = NULL
   )
 }
