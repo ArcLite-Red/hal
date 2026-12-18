@@ -39,7 +39,8 @@
 #' denylist, timed eval, retry loop), with one addition: each translation is run
 #' and checked against the values Excel cached, so only columns that match Excel
 #' row-for-row go into the live pipeline; the rest are emitted as commented
-#' stubs to review.
+#' stubs to review. Each worker follows `permission_policy`; see
+#' [hal_configure()] for how it applies to these workers on each backend.
 #'
 #' Each formula column is assumed to hold one formula filled down the column
 #' (a vectorised expression, e.g. `=A2*B2`), so its first formula is translated
@@ -213,7 +214,8 @@ hal_excel <- function(path, sheet = 1, model = NULL,
   chat <- tryCatch(
     HalChat$new(model = model,  # NULL: .hal_make_client() resolves the default
                 system_prompt = .hal_excel_system_prompt(letter_map, names(data)),
-                echo = "none", quiet = TRUE),
+                echo = "none", quiet = TRUE,
+                permission_policy = .hal_worker_permission_policy()),
     error = function(e) NULL
   )
   if (is.null(chat)) {

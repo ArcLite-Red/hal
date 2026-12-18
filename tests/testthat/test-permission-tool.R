@@ -604,3 +604,58 @@ test_that("the permission log names the call the way the prompt does", {
   expect_match(log, "Permission: edit [allow-once]", fixed = TRUE)
   expect_match(log, "path: a\\x0db", fixed = TRUE)
 })
+
+# =============================================================================
+# hal_do() / hal_excel() workers follow hal.permission_policy (#13)
+# =============================================================================
+
+test_that("workers use hal.permission_policy, defaulting to auto-allow", {
+  withr::local_options(hal.permission_policy = NULL)
+  expect_identical(hal:::.hal_worker_permission_policy("copilot"), "auto-allow")
+
+  f <- function(params) "allow-once"
+  for (p in list("auto-deny", "ask", f)) {
+    withr::local_options(hal.permission_policy = p)
+    expect_identical(hal:::.hal_worker_permission_policy("copilot"), p)
+  }
+})
+
+test_that("claude workers run ask and function policies as auto-deny", {
+  # The permission_prompt bridge exists only in a hal() session (#12).
+  for (p in list("ask", function(params) "allow")) {
+    withr::local_options(hal.permission_policy = p)
+    expect_identical(hal:::.hal_worker_permission_policy("claude"), "auto-deny")
+  }
+  for (p in c("auto-allow", "auto-deny")) {
+    withr::local_options(hal.permission_policy = p)
+    expect_identical(hal:::.hal_worker_permission_policy("claude"), p)
+  }
+})
+
+test_that("hal_do() and hal_excel() hand the policy to their worker", {
+  withr::local_options(hal.backend = "copilot", hal.permission_policy = "auto-deny")
+  withr::local_envvar(HAL_BACKEND = NA)
+  seen <- list()
+  local_mocked_bindings(HalChat = list(new = function(..., permission_policy = "auto-allow") {
+    seen[[length(seen) + 1L]] <<- permission_policy
+    stop("stop here")
+  }))
+
+  try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
+  try(hal:::.hal_excel_translate_one(
+    list(cached = NA), data.frame(), list(), model = NULL, tol = 1e-8,
+    max_retries = 0L
+  ), silent = TRUE)
+
+  expect_identical(seen, list("auto-deny", "auto-deny"))
+
+  # On claude, the workers get the mapped policy, not the raw option.
+  withr::local_options(hal.backend = "claude", hal.permission_policy = "ask")
+  seen <- list()
+  try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
+  try(hal:::.hal_excel_translate_one(
+    list(cached = NA), data.frame(), list(), model = NULL, tol = 1e-8,
+    max_retries = 0L
+  ), silent = TRUE)
+  expect_identical(seen, list("auto-deny", "auto-deny"))
+})

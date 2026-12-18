@@ -103,7 +103,10 @@ returns a string containing \code{"allow"} or \code{"deny"}; on copilot it
 receives the raw ACP request \code{params} (\code{options}, \code{toolCall}; there is
 no \code{backend} field) and returns an ACP option id. A function that
 errors, or returns neither, denies. Takes effect on next session init
-(call \code{hal_reset()} to apply immediately).}
+(call \code{hal_reset()} to apply immediately). The workers that \code{hal_do()}
+and \code{hal_excel()} start read it on every call. On claude, those workers
+run \code{"ask"} and function policies as \code{"auto-deny"}, because the bridge
+that asks you exists only in a \code{hal()} session.}
 
 \item{session_quiet}{Logical; suppress informational messages from the
 transport layer (CLI startup, handshake). Takes effect on next session

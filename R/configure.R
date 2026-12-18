@@ -69,7 +69,10 @@
 #'   receives the raw ACP request `params` (`options`, `toolCall`; there is
 #'   no `backend` field) and returns an ACP option id. A function that
 #'   errors, or returns neither, denies. Takes effect on next session init
-#'   (call `hal_reset()` to apply immediately).
+#'   (call `hal_reset()` to apply immediately). The workers that `hal_do()`
+#'   and `hal_excel()` start read it on every call. On claude, those workers
+#'   run `"ask"` and function policies as `"auto-deny"`, because the bridge
+#'   that asks you exists only in a `hal()` session.
 #' @param session_quiet Logical; suppress informational messages from the
 #'   transport layer (CLI startup, handshake). Takes effect on next session
 #'   init (call `hal_reset()` to apply immediately).

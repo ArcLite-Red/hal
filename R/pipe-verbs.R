@@ -209,6 +209,8 @@ hal_ask <- function(.data, ...) {
 #'
 #' Spawns a disposable session -- does NOT pollute the main conversation.
 #' Governance controls (denylist, credential scanner, timeout) are enforced.
+#' The disposable session follows `permission_policy`; see [hal_configure()]
+#' for how it applies to these workers on each backend.
 #'
 #' @param .data In pipe mode: an R object piped in. In standalone mode: the
 #'   first prompt string.
@@ -322,6 +324,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
       model = .model,  # NULL: .hal_make_client() resolves the default
       system_prompt = sys_prompt,
       echo = "none",
+      permission_policy = .hal_worker_permission_policy(),
       quiet = TRUE
     ),
     error = function(e) {
