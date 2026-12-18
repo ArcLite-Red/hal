@@ -12,7 +12,8 @@ Invisibly, a list with elements \code{backend}, \code{backend_source},
 \code{next_step} (\code{NULL} when everything is ready). \code{skills} describes hal's
 Posit Assistant skills in \verb{~/.posit/assistant/skills/}: \code{"not installed"},
 \code{"out of date"} (installed by an older hal), \code{"up to date"}, or \code{NA} when
-the check itself failed. It never affects \code{next_step}; see
+the backend option is invalid (the skills are not checked then) or the
+check itself failed. It never affects \code{next_step}; see
 \code{\link[=hal_install_skills]{hal_install_skills()}}.
 }
 \description{

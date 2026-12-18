@@ -22,7 +22,8 @@
 #'   `next_step` (`NULL` when everything is ready). `skills` describes hal's
 #'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`,
 #'   `"out of date"` (installed by an older hal), `"up to date"`, or `NA` when
-#'   the check itself failed. It never affects `next_step`; see
+#'   the backend option is invalid (the skills are not checked then) or the
+#'   check itself failed. It never affects `next_step`; see
 #'   [hal_install_skills()].
 #'
 #' @seealso [hal_setup()], [hal_available()], [hal_bridge_status()],
@@ -127,7 +128,7 @@ hal_status <- function() {
   if (is.null(st)) return(NA_character_)
   if (length(st$conflicts)) {
     cli::cli_alert_info(
-      "Posit Assistant skills: {.val {st$conflicts}} in {.path {st$dest}} {?is/are} not hal's, so hal leaves {?it/them} alone."
+      "Posit Assistant skills: {.val {st$conflicts}} {?is/are} not hal's, so hal leaves {?it/them} alone (in {.path {st$dest}})."
     )
   }
   if (!length(st$installed)) {
@@ -138,7 +139,7 @@ hal_status <- function() {
   }
   if (length(st$outdated)) {
     cli::cli_alert_warning(
-      "Posit Assistant skills: {.val {st$outdated}} in {.path {st$dest}} {?is/are} from an older hal. Update with {.code hal_install_skills()}."
+      "Posit Assistant skills: {.val {st$outdated}} {?is/are} from an older hal (in {.path {st$dest}}). Update with {.code hal_install_skills()}."
     )
     return("out of date")
   }

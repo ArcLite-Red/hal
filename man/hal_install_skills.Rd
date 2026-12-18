@@ -38,8 +38,11 @@ will write to \verb{~/.posit/assistant/skills/} and asks first.
 
 Each installed skill gets a \code{.hal-version} file recording the hal version
 that installed it. Running the function again replaces hal's copies with
-the current ones. A folder without that file is never touched, even one
-with the same name as a skill hal ships (hal warns and skips it). A skill
+the current ones, so edits you made to them are lost; the question names
+the folders it will replace. A skill installed by a newer hal (from another
+R installation sharing the folder) is skipped, not downgraded. Anything
+without that file is never touched, even a folder or file with the same
+name as a skill hal ships (hal warns and skips it). A skill
 that a later hal no longer ships is left in place; delete its folder to
 remove it. Posit Assistant picks up new or updated skills in your next
 conversation (start one with \verb{/new}).
@@ -50,7 +53,10 @@ When hal is attached in an interactive session and the skills installed in
 \verb{~/.posit/assistant/skills/} came from an older hal, it prints a one-line
 notice suggesting \code{hal_install_skills()}. It never writes or asks on
 attach, and says nothing when the skills were never installed.
-\code{options(hal.check_skills = FALSE)} turns the notice off.
+\code{options(hal.check_skills = FALSE)} turns the notice off. The notice and
+\code{\link[=hal_status]{hal_status()}} look only at \verb{~/.posit/assistant/skills/}; skills installed
+to another \code{dest} are not checked, so rerun \code{hal_install_skills(dest = ...)}
+yourself after upgrading hal.
 }
 
 \section{What this does not decide}{

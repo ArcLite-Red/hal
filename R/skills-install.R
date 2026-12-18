@@ -34,8 +34,11 @@ HAL_SKILLS_STAMP <- ".hal-version"
 #'
 #' Each installed skill gets a `.hal-version` file recording the hal version
 #' that installed it. Running the function again replaces hal's copies with
-#' the current ones. A folder without that file is never touched, even one
-#' with the same name as a skill hal ships (hal warns and skips it). A skill
+#' the current ones, so edits you made to them are lost; the question names
+#' the folders it will replace. A skill installed by a newer hal (from another
+#' R installation sharing the folder) is skipped, not downgraded. Anything
+#' without that file is never touched, even a folder or file with the same
+#' name as a skill hal ships (hal warns and skips it). A skill
 #' that a later hal no longer ships is left in place; delete its folder to
 #' remove it. Posit Assistant picks up new or updated skills in your next
 #' conversation (start one with `/new`).
@@ -45,7 +48,10 @@ HAL_SKILLS_STAMP <- ".hal-version"
 #' `~/.posit/assistant/skills/` came from an older hal, it prints a one-line
 #' notice suggesting `hal_install_skills()`. It never writes or asks on
 #' attach, and says nothing when the skills were never installed.
-#' `options(hal.check_skills = FALSE)` turns the notice off.
+#' `options(hal.check_skills = FALSE)` turns the notice off. The notice and
+#' [hal_status()] look only at `~/.posit/assistant/skills/`; skills installed
+#' to another `dest` are not checked, so rerun `hal_install_skills(dest = ...)`
+#' yourself after upgrading hal.
 #'
 #' @param dest Destination skills directory: one path, or `NULL` (the default)
 #'   for `~/.posit/assistant/skills/`, which needs an interactive yes. A
@@ -80,10 +86,15 @@ hal_install_skills <- function(dest = NULL, quiet = FALSE) {
       ), class = c("hal_skills_error", "hal_error"))
     }
     dest <- HAL_SKILLS_DEST
-    ok <- .hal_skills_ask(sprintf(
-      "Copy hal's Posit Assistant skills (%s) to %s?",
-      paste(basename(.hal_bundled_skills()), collapse = ", "),
-      .hal_skills_expand_dest(dest)
+    replaces <- .hal_skills_state(dest)$installed
+    ok <- .hal_skills_ask(paste0(
+      sprintf("Install hal's Posit Assistant skills (%s) to %s?",
+              paste(basename(.hal_bundled_skills()), collapse = ", "),
+              .hal_skills_expand_dest(dest)),
+      if (length(replaces)) {
+        sprintf(" This replaces hal's earlier copies of %s; edits you made to them are lost.",
+                paste(replaces, collapse = ", "))
+      }
     ))
     if (!ok) {
       if (!quiet) cli::cli_inform("No skills installed.")
@@ -95,16 +106,18 @@ hal_install_skills <- function(dest = NULL, quiet = FALSE) {
 
 #' Copy every bundled skill into `dest`, stamped; skip folders not hal's
 #'
-#' The stamp stays in place while the old files are removed and the new ones
-#' copied, so a failure part-way leaves a folder hal still recognises and the
-#' next run repairs.
+#' A new folder is stamped "0" before anything is copied, and an existing
+#' stamp stays in place while the old files are replaced, so a failure
+#' part-way leaves a folder hal still recognises, reports as out of date, and
+#' repairs on the next run. A skill stamped by a newer hal is skipped.
 #' @param src Source skills directory; overridable for tests.
 #' @return Invisibly, the skill directories written.
 #' @keywords internal
 #' @noRd
 .hal_copy_skills <- function(dest, quiet = FALSE,
                              src = system.file("skills", package = "hal")) {
-  ver <- as.character(utils::packageVersion("hal"))
+  current <- utils::packageVersion("hal")
+  ver <- as.character(current)
   dest <- .hal_skills_expand_dest(dest)
   written <- character()
   for (skill in .hal_bundled_skills(src)) {
@@ -117,14 +130,30 @@ hal_install_skills <- function(dest = NULL, quiet = FALSE) {
       ))
       next
     }
-    dir.create(target, recursive = TRUE, showWarnings = FALSE)
+    stamp <- file.path(target, HAL_SKILLS_STAMP)
+    installed_by <- .hal_stamp_version(target)
+    if (!is.null(installed_by) && installed_by > current) {
+      if (!quiet) {
+        newer <- as.character(installed_by)
+        cli::cli_inform("hal: skipped {.val {name}}: installed by a newer hal (v{newer}), so hal {ver} leaves it alone.")
+      }
+      next
+    }
+    if (!dir.exists(target)) {
+      dir.create(target, recursive = TRUE, showWarnings = FALSE)
+      if (!dir.exists(target)) {
+        .hal_skills_warn("Could not create {.path {target}}.")
+        next
+      }
+      writeLines("0", stamp)
+    }
     old <- list.files(target, all.files = TRUE, no.. = TRUE, full.names = TRUE)
     unlink(old[basename(old) != HAL_SKILLS_STAMP], recursive = TRUE)
     if (!.hal_copy_skill(skill, target)) {
       .hal_skills_warn("Could not copy every file of skill {.val {name}} to {.path {target}}. Run {.code hal_install_skills()} again.")
       next
     }
-    writeLines(ver, file.path(target, HAL_SKILLS_STAMP))
+    writeLines(ver, stamp)
     written <- c(written, target)
     if (!quiet) {
       cli::cli_inform("hal: installed Posit Assistant skill {.val {name}} (v{ver}) to {.path {target}}")
@@ -155,16 +184,14 @@ hal_install_skills <- function(dest = NULL, quiet = FALSE) {
   stamped <- file.exists(file.path(targets, HAL_SKILLS_STAMP))
   current <- utils::packageVersion("hal")
   older <- vapply(targets[stamped], function(t) {
-    v <- tryCatch(package_version(readLines(file.path(t, HAL_SKILLS_STAMP),
-                                            n = 1L, warn = FALSE)),
-                  error = function(e) NULL)
+    v <- .hal_stamp_version(t)
     is.null(v) || v < current
   }, logical(1))
   list(
     dest = dest,
     installed = names[stamped],
     outdated = names[stamped][older],
-    conflicts = names[!stamped & dir.exists(targets)]
+    conflicts = names[!stamped & file.exists(targets)]
   )
 }
 
@@ -216,11 +243,24 @@ hal_install_skills <- function(dest = NULL, quiet = FALSE) {
   length(copied) > 0L && all(copied)
 }
 
-#' Does `target` exist without hal's stamp (someone else's folder)?
+#' Does anything exist at `target` without hal's stamp (someone else's)?
+#'
+#' file.exists() so a regular file with a skill's name counts too.
 #' @keywords internal
 #' @noRd
 .hal_not_ours <- function(target) {
-  dir.exists(target) && !file.exists(file.path(target, HAL_SKILLS_STAMP))
+  file.exists(target) && !file.exists(file.path(target, HAL_SKILLS_STAMP))
+}
+
+#' The hal version in `target`'s stamp, or NULL if absent or unreadable
+#' @keywords internal
+#' @noRd
+.hal_stamp_version <- function(target) {
+  stamp <- file.path(target, HAL_SKILLS_STAMP)
+  if (!file.exists(stamp)) return(NULL)
+  v <- tryCatch(package_version(readLines(stamp, n = 1L, warn = FALSE)),
+                error = function(e) NULL)
+  if (length(v) != 1L) NULL else v
 }
 
 #' Resolve a leading `~` or `~/` against the real user profile

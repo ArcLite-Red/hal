@@ -91,3 +91,13 @@ test_that("hal_status reports the skills state without making it the next step",
   expect_identical(res$skills, "out of date")
   expect_no_match(res$next_step, "hal_install_skills", fixed = TRUE)
 })
+
+test_that("the skills status line pluralises by the number of skills", {
+  # Regression: cli took the count from the one-element path, so two skills
+  # read "is from an older hal".
+  local_mocked_bindings(.hal_skills_state = function(...) list(
+    dest = "d", installed = c("hal-a", "hal-b"), outdated = c("hal-a", "hal-b"),
+    conflicts = character()
+  ))
+  expect_message(hal:::.hal_status_skills(), "are from an older hal")
+})

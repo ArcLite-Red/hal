@@ -101,6 +101,52 @@ test_that("skills stamped by a newer hal are not reported as out of date", {
   expect_length(hal:::.hal_skills_state(dest, src)$outdated, 0)
 })
 
+test_that("a failed first install still leaves a folder hal recognises and repairs", {
+  # Regression: the stamp was written only after a successful copy, so a
+  # failed first copy left an unstamped folder that later runs skipped as the
+  # user's.
+  src <- local_skill_src()
+  dest <- withr::local_tempdir("hal_skill_dest_")
+  local_mocked_bindings(.hal_copy_skill = function(skill, target) FALSE)
+  expect_warning(copy(src, dest), class = "hal_skills_warning")
+  expect_false(hal:::.hal_not_ours(file.path(dest, "hal-a")))
+  expect_setequal(hal:::.hal_skills_state(dest, src)$outdated, c("hal-a", "hal-b"))
+
+  local_mocked_bindings(.hal_copy_skill = function(skill, target) TRUE)
+  expect_setequal(basename(copy(src, dest)), c("hal-a", "hal-b"))
+})
+
+test_that("skills installed by a newer hal are skipped, not downgraded", {
+  src <- local_skill_src()
+  dest <- withr::local_tempdir("hal_skill_dest_")
+  copy(src, dest)
+  writeLines("999.0.0", file.path(dest, "hal-a", ".hal-version"))
+  writeLines("newer body", file.path(dest, "hal-a", "SKILL.md"))
+  expect_identical(basename(copy(src, dest)), "hal-b")
+  expect_identical(readLines(file.path(dest, "hal-a", "SKILL.md")), "newer body")
+  expect_identical(stamp_of(dest, "hal-a"), "999.0.0")
+})
+
+test_that("an empty or unreadable stamp counts as older, never as NA", {
+  src <- local_skill_src()
+  dest <- withr::local_tempdir("hal_skill_dest_")
+  copy(src, dest)
+  file.create(file.path(dest, "hal-a", ".hal-version"))   # empty
+  out <- hal:::.hal_skills_state(dest, src)$outdated
+  expect_identical(out, "hal-a")
+})
+
+test_that("a regular file with a skill's name is never overwritten", {
+  src <- local_skill_src()
+  dest <- withr::local_tempdir("hal_skill_dest_")
+  writeLines("my file", file.path(dest, "hal-a"))
+  expect_warning(written <- copy(src, dest), "not installed by hal",
+                 class = "hal_skills_warning")
+  expect_identical(basename(written), "hal-b")
+  expect_identical(readLines(file.path(dest, "hal-a")), "my file")
+  expect_identical(hal:::.hal_skills_state(dest, src)$conflicts, "hal-a")
+})
+
 # ------------------------------------------------------------------------------
 # hal_install_skills(): permission and arguments
 # ------------------------------------------------------------------------------
@@ -130,6 +176,18 @@ test_that("with no dest, an interactive no writes nothing", {
   expect_length(hal_install_skills(quiet = TRUE), 0)
   expect_match(asked, "hal-second-opinion", fixed = TRUE)
   expect_match(asked, ".posit", fixed = TRUE)
+})
+
+test_that("the question names the existing copies it will replace", {
+  asked <- NULL
+  local_mocked_bindings(
+    .hal_skills_interactive = function() TRUE,
+    .hal_skills_state = function(...) list(installed = "hal-second-opinion"),
+    .hal_skills_ask = function(msg) { asked <<- msg; FALSE },
+    .hal_copy_skills = function(...) stop("must not write")
+  )
+  hal_install_skills(quiet = TRUE)
+  expect_match(asked, "replaces hal's earlier copies of hal-second-opinion", fixed = TRUE)
 })
 
 test_that("with no dest, an interactive yes installs to the default directory", {
