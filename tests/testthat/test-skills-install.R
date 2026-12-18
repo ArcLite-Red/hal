@@ -21,17 +21,6 @@ copy <- function(src, dest) {
   hal:::.hal_copy_skills(dest = dest, src = src, quiet = TRUE)
 }
 
-# Count the hal_skills_warning conditions `expr` raises (muffling them), so
-# a test can expect one per skill instead of leaking all but the first.
-count_skill_warnings <- function(expr) {
-  n <- 0L
-  withCallingHandlers(expr, hal_skills_warning = function(w) {
-    n <<- n + 1L
-    invokeRestart("muffleWarning")
-  })
-  n
-}
-
 stamp_of <- function(dest, name) {
   readLines(file.path(dest, name, ".hal-version"))
 }
@@ -79,7 +68,7 @@ test_that("a failed copy warns and keeps the stamp, so the next run repairs it",
   dest <- withr::local_tempdir("hal_skill_dest_")
   copy(src, dest)
   local_mocked_bindings(.hal_copy_skill = function(skill, target) FALSE)
-  expect_identical(count_skill_warnings(written <- copy(src, dest)), 2L)
+  expect_length(capture_warnings(written <- copy(src, dest)), 2L)  # one per skill
   expect_length(written, 0)
   expect_true(file.exists(file.path(dest, "hal-a", ".hal-version")))
   expect_false(hal:::.hal_not_ours(file.path(dest, "hal-a")))
@@ -119,7 +108,7 @@ test_that("a failed first install still leaves a folder hal recognises and repai
   src <- local_skill_src()
   dest <- withr::local_tempdir("hal_skill_dest_")
   local_mocked_bindings(.hal_copy_skill = function(skill, target) FALSE)
-  expect_identical(count_skill_warnings(copy(src, dest)), 2L)
+  expect_length(capture_warnings(copy(src, dest)), 2L)  # one per skill
   expect_false(hal:::.hal_not_ours(file.path(dest, "hal-a")))
   expect_setequal(hal:::.hal_skills_state(dest, src)$outdated, c("hal-a", "hal-b"))
 

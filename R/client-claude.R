@@ -129,7 +129,7 @@ HalClientClaude <- R6::R6Class(
       # Track the path and register cleanup *before* writing, so a failed
       # or interrupted write (full disk, Ctrl+C) still removes the file.
       private$prompt_files <- c(private$prompt_files, prompt_file)
-      on.exit(private$cleanup_prompt_file(), add = TRUE)
+      on.exit(private$cleanup_prompt_file(retry_file = prompt_file), add = TRUE)
       writeBin(charToRaw(enc2utf8(text)), prompt_file)
 
       args <- c(
@@ -337,25 +337,32 @@ HalClientClaude <- R6::R6Class(
 
     # Remove pending stdin temp files. The CLI keeps its stdin handle open
     # until it exits, and Windows refuses to delete an open file, so give a
-    # just-finished process a moment to exit first. Windows can also hold
-    # the file for a moment after the process exits (antivirus scanning, a
-    # handle closed late), so once the process has exited, retry briefly.
-    # Files that still can't be removed (e.g. a timed-out CLI still running)
-    # stay in the pending list and are retried on the next prompt() or
-    # stop() -- the process is never killed just to free a temp file.
-    cleanup_prompt_file = function(wait_ms = 5000, retries = 5L,
-                                   retry_ms = 100) {
+    # just-finished process a moment to exit first. Every pending file gets
+    # one delete attempt. Windows can also hold a file for a moment after
+    # the process exits (antivirus scanning, a handle closed late), so the
+    # file of the prompt that just finished (`retry_file`, passed only from
+    # that prompt's on.exit) is retried briefly once its process has exited.
+    # Older files get no waiting: whatever holds them (e.g. a timed-out CLI
+    # still running) is not this process, and waiting on every prompt would
+    # slow each turn. Files that still can't be removed stay pending and get
+    # one attempt on each later prompt() and on stop() -- the process is
+    # never killed just to free a temp file.
+    cleanup_prompt_file = function(wait_ms = 5000, retry_file = NULL,
+                                   retries = 5L, retry_ms = 100) {
       if (!length(private$prompt_files)) return(invisible(NULL))
       p <- private$process
       if (!is.null(p) && p$is_alive()) {
         tryCatch(p$wait(wait_ms), error = function(e) NULL)
       }
       remaining <- .hal_unlink_files(private$prompt_files)
-      if (is.null(p) || !p$is_alive()) {
+      if (!is.null(retry_file) && retry_file %in% remaining &&
+          (is.null(p) || !p$is_alive())) {
         for (i in seq_len(retries)) {
-          if (!length(remaining)) break
           Sys.sleep(retry_ms / 1000)
-          remaining <- .hal_unlink_files(remaining)
+          if (!length(.hal_unlink_files(retry_file))) {
+            remaining <- setdiff(remaining, retry_file)
+            break
+          }
         }
       }
       private$prompt_files <- remaining
