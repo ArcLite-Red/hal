@@ -126,6 +126,11 @@ hal_status <- function() {
 .hal_status_skills <- function() {
   st <- tryCatch(.hal_skills_state(), error = function(e) NULL)
   if (is.null(st)) return(NA_character_)
+  if (length(st$conflicts)) {
+    cli::cli_alert_info(
+      "Posit Assistant skills: {.val {st$conflicts}} in {.path {st$dest}} {?is/are} not hal's, so hal leaves {?it/them} alone."
+    )
+  }
   if (!st$installed) {
     cli::cli_alert_info(
       "Posit Assistant skills: not installed ({.code hal_install_skills()} adds them)."

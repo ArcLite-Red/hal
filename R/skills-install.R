@@ -1,14 +1,15 @@
 # ==============================================================================
-# Posit Assistant skills: install, and an ask-first update check on attach
+# Posit Assistant skills: install, and an update notice on attach
 # ==============================================================================
 #
 # hal ships Posit Assistant skills under inst/skills/. Posit Assistant finds
 # skills only in its own directories (by default ~/.posit/assistant/skills/),
 # never in the R library, so they have to be copied there. hal never does that
 # without permission: hal_install_skills() asks first in an interactive session
-# and needs an explicit `dest` otherwise, and the attach-time check
-# (.hal_check_skills_on_attach) only ever asks, and only when hal's skills are
-# already installed and out of date. Adapted from daisy's skills-install.R.
+# and needs an explicit `dest` otherwise. On attach, hal only prints a notice
+# when its installed skills are out of date, unless the user has opted in to
+# automatic updates with options(hal.auto_update_skills = TRUE). Adapted from
+# daisy's skills-install.R.
 
 HAL_SKILLS_DEST <- "~/.posit/assistant/skills"
 
@@ -16,7 +17,7 @@ HAL_SKILLS_DEST <- "~/.posit/assistant/skills"
 # informational) and the content hash of the skill source (line 2, the key).
 HAL_SKILLS_STAMP <- ".hal-version"
 
-# Session state for the attach-time check (asked at most once per session).
+# Session state for the attach-time check (at most once per session).
 .hal_skills_env <- new.env(parent = emptyenv())
 
 #' Install hal's Posit Assistant skills
@@ -28,7 +29,7 @@ HAL_SKILLS_STAMP <- ".hal-version"
 #' hal upgrade changes a skill.
 #'
 #' hal writes outside the R session's temporary directory only because you
-#' called this function, and only after a yes:
+#' called this function, or opted in to automatic updates (below):
 #'
 #' * With `dest = NULL` in an interactive session, it shows which skills it
 #'   will write to `~/.posit/assistant/skills/` and asks first.
@@ -39,21 +40,31 @@ HAL_SKILLS_STAMP <- ".hal-version"
 #' Each deployed skill carries a `.hal-version` stamp recording the hal version
 #' and a content hash of the skill. A skill is copied only when that hash no
 #' longer matches the one hal ships (or with `force = TRUE`), so running this
-#' again is cheap. A `hal-*` skill that hal deployed earlier but no longer
-#' ships is removed; skills without hal's stamp are never touched. Posit
-#' Assistant picks up new or updated skills in your next conversation (start
-#' one with `/new`).
+#' again is cheap. A new copy is made beside the old one and swapped in only
+#' when it is complete, so a failed copy leaves the old skill working. A
+#' `hal-*` skill that hal deployed earlier but no longer ships is removed.
+#' A folder without hal's stamp is never touched, even one with the same name
+#' as a skill hal ships (hal warns and skips it). Posit Assistant picks up new
+#' or updated skills in your next conversation (start one with `/new`).
 #'
+#' @section Keeping the skills up to date:
 #' When hal is attached in an interactive session and its skills are installed
-#' in `~/.posit/assistant/skills/` but out of date, hal asks once per R session
-#' whether to update them. It says nothing when they were never installed or
-#' are current. `options(hal.check_skills = FALSE)` turns that check off.
+#' in `~/.posit/assistant/skills/` but out of date, hal prints a one-line
+#' notice once per session; it does not ask or write anything. It says nothing
+#' when the skills were never installed or are current.
+#'
+#' * `options(hal.auto_update_skills = TRUE)` (off by default; set it in your
+#'   `.Rprofile`) updates out-of-date skills at attach instead of printing the
+#'   notice. Setting it is your permission for hal to write to
+#'   `~/.posit/assistant/skills/` on attach. It only updates skills that are
+#'   already installed; it never installs them the first time.
+#' * `options(hal.check_skills = FALSE)` turns the check off entirely.
 #'
 #' @param dest Destination skills directory, or `NULL` (the default) for
 #'   `~/.posit/assistant/skills/`, which needs an interactive yes. A leading `~`
 #'   is resolved against your real user profile, as Posit Assistant does.
 #' @param force Copy every skill even when the deployed copy already matches.
-#'   Default `FALSE`.
+#'   Default `FALSE`. A folder without hal's stamp is still skipped.
 #' @param quiet Suppress the per-skill messages. Default `FALSE`.
 #' @return Invisibly, a character vector of the skill directories written
 #'   (empty when everything was current, or when you answered no).
@@ -69,6 +80,9 @@ HAL_SKILLS_STAMP <- ".hal-version"
 #' hal_install_skills()                  # asks, then copies new or updated skills
 #' hal_install_skills(force = TRUE)      # re-copy every skill (still asks)
 #' hal_install_skills(dest = "~/.agents/skills")  # another searched directory
+#'
+#' # In .Rprofile, to keep installed skills current without being asked:
+#' options(hal.auto_update_skills = TRUE)
 #' }
 hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
   if (is.null(dest)) {
@@ -96,60 +110,68 @@ hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
 # Attach-time check
 # ------------------------------------------------------------------------------
 
-#' Ask whether to update out-of-date skills, at most once per session
+#' On attach: notice, or (opted in) update, out-of-date installed skills
 #'
-#' Called from .onAttach. Interactive sessions only; silent unless hal's skills
-#' are installed in the default directory and out of date; never writes
-#' without a yes; never errors (a failure here must not break attach).
+#' Called from .onAttach. Interactive sessions only; at most once per session;
+#' silent unless hal's skills are installed in the default directory and out
+#' of date. Without the opt-in it prints a notice and writes nothing; it never
+#' asks (a prompt at attach would read the next pasted line as its answer).
+#' Never errors: a failure here must not break attach.
 #' @keywords internal
 #' @noRd
 .hal_check_skills_on_attach <- function() {
   if (!.hal_skills_interactive()) return(invisible(FALSE))
   if (isFALSE(getOption("hal.check_skills", TRUE))) return(invisible(FALSE))
-  if (isTRUE(.hal_skills_env$asked)) return(invisible(FALSE))
+  if (isTRUE(.hal_skills_env$checked)) return(invisible(FALSE))
+  .hal_skills_env$checked <- TRUE
   tryCatch({
     state <- .hal_skills_state()
     if (!isTRUE(state$out_of_date)) return(invisible(FALSE))
-    .hal_skills_env$asked <- TRUE
+    if (isTRUE(getOption("hal.auto_update_skills", FALSE))) {
+      .hal_sync_skills(dest = HAL_SKILLS_DEST, startup = TRUE)
+      return(invisible(TRUE))
+    }
     changed <- c(state$outdated, state$stale)
-    ok <- .hal_skills_ask(sprintf(
-      "hal's Posit Assistant skills in %s are out of date (%s). Update them now?",
-      state$dest, paste(changed, collapse = ", ")
-    ))
-    if (ok) .hal_sync_skills(dest = HAL_SKILLS_DEST, startup = TRUE)
-    invisible(ok)
+    cli::cli_inform(c(
+      "i" = "hal's Posit Assistant skills in {.path {state$dest}} are out of date ({changed}).",
+      " " = "Update with {.code hal_install_skills()}, or keep them current with {.code options(hal.auto_update_skills = TRUE)}."
+    ), class = "packageStartupMessage")
+    invisible(FALSE)
   }, error = function(e) invisible(FALSE))
 }
 
 #' What is deployed in `dest`, compared with what hal ships
 #'
-#' @return A list: `dest` (expanded), `installed` (any stamped `hal-*` skill
-#'   present), `outdated` (bundled skills whose deployed hash differs or that
-#'   are missing), `stale` (stamped `hal-*` skills hal no longer ships), and
-#'   `out_of_date` (`installed` and anything outdated or stale).
+#' @return A list: `dest` (expanded); `installed` (any skill there carries
+#'   hal's stamp); `outdated` (shipped skills whose deployed hash differs or
+#'   that are missing); `stale` (stamped `hal-*` skills hal no longer ships);
+#'   `conflicts` (shipped skill names occupied by a folder without hal's
+#'   stamp, which hal never touches); `out_of_date` (`installed`, and anything
+#'   outdated or stale).
 #' @keywords internal
 #' @noRd
 .hal_skills_state <- function(dest = HAL_SKILLS_DEST,
                               src = system.file("skills", package = "hal")) {
   dest <- .hal_skills_expand_dest(dest)
   bundled <- .hal_bundled_skills(src)
-  deployed <- if (dir.exists(dest)) list.dirs(dest, recursive = FALSE) else character()
-  stamped <- deployed[startsWith(basename(deployed), "hal-") &
-                        file.exists(file.path(deployed, HAL_SKILLS_STAMP))]
   outdated <- character()
+  conflicts <- character()
   for (skill in bundled) {
-    if (!identical(.hal_deployed_hash(file.path(dest, basename(skill))),
-                   .hal_skill_hash(skill))) {
+    target <- file.path(dest, basename(skill))
+    if (.hal_not_ours(target)) {
+      conflicts <- c(conflicts, basename(skill))
+    } else if (!identical(.hal_deployed_hash(target), .hal_skill_hash(skill))) {
       outdated <- c(outdated, basename(skill))
     }
   }
-  stale <- setdiff(basename(stamped), basename(bundled))
-  installed <- length(stamped) > 0L
+  stale <- basename(.hal_stale_skills(dest, bundled))
+  installed <- length(.hal_stamped_skills(dest)) > 0L
   list(
     dest = dest,
     installed = installed,
     outdated = outdated,
     stale = stale,
+    conflicts = conflicts,
     out_of_date = installed && length(c(outdated, stale)) > 0L
   )
 }
@@ -160,8 +182,8 @@ hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
 
 #' Copy changed skills into `dest`, then prune stale stamped `hal-*` skills
 #'
-#' @param startup Report through packageStartupMessage() (attach) rather than
-#'   message().
+#' @param startup Report as package startup messages (attach), so
+#'   suppressPackageStartupMessages() silences them.
 #' @param src Source skills directory; overridable for tests.
 #' @return Invisibly, the skill directories written.
 #' @keywords internal
@@ -169,9 +191,10 @@ hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
 .hal_sync_skills <- function(dest = HAL_SKILLS_DEST, force = FALSE,
                              quiet = FALSE, startup = FALSE,
                              src = system.file("skills", package = "hal")) {
-  say <- function(msg) {
+  say <- function(text) {
     if (quiet) return(invisible())
-    if (startup) packageStartupMessage(msg) else message(msg)
+    cli::cli_inform(text, class = if (startup) "packageStartupMessage",
+                    .envir = parent.frame())
   }
   ver <- as.character(utils::packageVersion("hal"))
   dest <- .hal_skills_expand_dest(dest)
@@ -182,54 +205,74 @@ hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
   for (skill in bundled) {
     name <- basename(skill)
     target <- file.path(dest, name)
+    if (.hal_not_ours(target)) {
+      .hal_skills_warn(c(
+        "Skipped {.path {target}}: it was not installed by hal (no {.file {HAL_SKILLS_STAMP}}), so hal leaves it alone.",
+        "i" = "Rename or remove it to install hal's {.val {name}} skill."
+      ))
+      next
+    }
     new_hash <- .hal_skill_hash(skill)
     if (!force && identical(.hal_deployed_hash(target), new_hash)) next
 
-    ok <- tryCatch({
-      unlink(target, recursive = TRUE)
-      dir.create(target, recursive = TRUE, showWarnings = FALSE)
-      # The stamp is written only after a complete copy: a stamp over a
-      # partial copy would record it as current, and it would never be
-      # retried.
-      if (.hal_copy_skill(skill, target)) {
-        writeLines(c(ver, new_hash), file.path(target, HAL_SKILLS_STAMP))
-        TRUE
-      } else {
-        cli::cli_warn(c(
-          "Could not fully copy skill {.path {name}} to {.path {target}}.",
-          "i" = "No stamp written, so the next run retries it."
-        ))
-        FALSE
-      }
-    }, error = function(e) FALSE)
-
-    if (isTRUE(ok)) {
+    ok <- .hal_replace_skill(skill, target, c(ver, new_hash))
+    if (ok) {
       written <- c(written, target)
-      say(sprintf("hal: installed Posit Assistant skill '%s' (v%s) -> %s",
-                  name, ver, target))
+      say("hal: installed Posit Assistant skill {.val {name}} (v{ver}) to {.path {target}}")
     } else {
       failed <- TRUE
     }
   }
 
   # Prune a stamped hal-* skill hal no longer ships (after a rename or
-  # removal), so it cannot compete with its replacement. Only when every
-  # bundled skill is in place: after a failed copy the old one may be the only
-  # working copy.
-  if (!failed && dir.exists(dest)) {
-    deployed <- list.dirs(dest, recursive = FALSE)
-    stale <- deployed[startsWith(basename(deployed), "hal-") &
-                        !basename(deployed) %in% basename(bundled) &
-                        file.exists(file.path(deployed, HAL_SKILLS_STAMP))]
-    for (old in stale) {
+  # removal), so it cannot compete with its replacement. Only when every copy
+  # succeeded: after a failure the old one may be the only working skill.
+  if (!failed) {
+    for (old in .hal_stale_skills(dest, bundled)) {
       if (unlink(old, recursive = TRUE) == 0L) {
-        say(sprintf("hal: removed Posit Assistant skill '%s', no longer shipped",
-                    basename(old)))
+        old_name <- basename(old)
+        say("hal: removed Posit Assistant skill {.val {old_name}}, no longer shipped")
       }
     }
   }
 
   invisible(written)
+}
+
+#' Replace `target` with a fresh copy of `skill`, stamped
+#'
+#' The copy goes into a hidden sibling folder first and is stamped there; the
+#' old skill is removed and the new one renamed into place only once the copy
+#' is complete. A failure at any step warns, leaves the old skill in place
+#' (unless the final rename itself fails), and writes no stamp, so the next run
+#' retries it.
+#' @return TRUE on success.
+#' @keywords internal
+#' @noRd
+.hal_replace_skill <- function(skill, target, stamp_lines) {
+  name <- basename(target)
+  staging <- file.path(dirname(target), paste0(".", name, ".hal-staging"))
+  tryCatch({
+    unlink(staging, recursive = TRUE)
+    if (!dir.create(staging, recursive = TRUE, showWarnings = FALSE)) {
+      stop("could not create ", staging)
+    }
+    if (!.hal_copy_skill(skill, staging)) stop("not every file copied")
+    writeLines(stamp_lines, file.path(staging, HAL_SKILLS_STAMP))
+    if (dir.exists(target) && unlink(target, recursive = TRUE) != 0L) {
+      stop("could not remove the old copy")
+    }
+    if (!file.rename(staging, target)) stop("could not move the new copy into place")
+    TRUE
+  }, error = function(e) {
+    unlink(staging, recursive = TRUE)
+    msg <- conditionMessage(e)
+    .hal_skills_warn(c(
+      "Could not install skill {.val {name}} to {.path {target}}: {msg}.",
+      "i" = "No stamp written, so the next run retries it."
+    ))
+    FALSE
+  })
 }
 
 # ------------------------------------------------------------------------------
@@ -248,12 +291,42 @@ hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
   dirs[file.exists(file.path(dirs, "SKILL.md"))]
 }
 
+#' `hal-*` folders in `dest` that carry hal's stamp
+#' @keywords internal
+#' @noRd
+.hal_stamped_skills <- function(dest) {
+  if (!dir.exists(dest)) return(character())
+  deployed <- list.dirs(dest, recursive = FALSE)
+  deployed[startsWith(basename(deployed), "hal-") &
+             file.exists(file.path(deployed, HAL_SKILLS_STAMP))]
+}
+
+#' Stamped `hal-*` folders in `dest` that hal no longer ships
+#' @keywords internal
+#' @noRd
+.hal_stale_skills <- function(dest, bundled) {
+  stamped <- .hal_stamped_skills(dest)
+  stamped[!basename(stamped) %in% basename(bundled)]
+}
+
+#' Does `target` exist without hal's stamp (someone else's folder)?
+#' @keywords internal
+#' @noRd
+.hal_not_ours <- function(target) {
+  dir.exists(target) && !file.exists(file.path(target, HAL_SKILLS_STAMP))
+}
+
 #' Content hash of a skill directory: every file's relative path and MD5
+#'
+#' Hidden files count (they are copied too); the stamp does not. File order is
+#' locale-independent (radix), so the same skill hashes the same in every
+#' session.
 #' @keywords internal
 #' @noRd
 .hal_skill_hash <- function(skill_dir) {
-  files <- sort(list.files(skill_dir, recursive = TRUE, full.names = TRUE))
-  files <- files[basename(files) != HAL_SKILLS_STAMP]
+  files <- list.files(skill_dir, recursive = TRUE, full.names = TRUE,
+                      all.files = TRUE, no.. = TRUE)
+  files <- sort(files[basename(files) != HAL_SKILLS_STAMP], method = "radix")
   if (!length(files)) return("empty")
   rel <- substring(files, nchar(skill_dir) + 2L)
   sums <- unname(tools::md5sum(files))
@@ -299,6 +372,14 @@ hal_install_skills <- function(dest = NULL, force = FALSE, quiet = FALSE) {
   home <- if (.Platform$OS.type == "windows") Sys.getenv("USERPROFILE") else ""
   if (!nzchar(home)) home <- path.expand("~")
   paste0(home, substring(dest, 2))
+}
+
+#' Warn with class hal_skills_warning (callers' glue is interpolated there)
+#' @keywords internal
+#' @noRd
+.hal_skills_warn <- function(message, .envir = parent.frame()) {
+  cli::cli_warn(message, class = c("hal_skills_warning", "hal_warning"),
+                .envir = .envir)
 }
 
 # Isolated so tests can mock them.

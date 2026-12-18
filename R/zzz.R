@@ -1,9 +1,9 @@
 .onAttach <- function(libname, pkgname) {
   if (!interactive()) return(invisible())
-  # After the banner (or in its place, under hal.quiet_startup): ask, once per
-  # session, whether to update hal's Posit Assistant skills, and only if they
-  # are installed and out of date. Never writes without a yes; see
-  # ?hal_install_skills.
+  # After the banner (or in its place, under hal.quiet_startup): if hal's
+  # Posit Assistant skills are installed and out of date, print a notice, or
+  # update them if the user opted in with hal.auto_update_skills = TRUE. Never
+  # prompts; see ?hal_install_skills.
   on.exit(.hal_check_skills_on_attach(), add = TRUE)
   if (isTRUE(getOption("hal.quiet_startup", FALSE))) return(invisible())
 

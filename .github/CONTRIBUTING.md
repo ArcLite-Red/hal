@@ -66,7 +66,8 @@ hal is on CRAN, which constrains what the package may do on a user's machine.
   only job is to write them, as `hal_install_bridge()` does. A function that
   edits another tool's settings shows what it will change and asks first in an
   interactive session; in a non-interactive one it requires an explicit path.
-  Nothing writes on load or attach.
+  Nothing writes or prompts on load or attach, unless the user has opted in
+  with an option that is off by default (such as `hal.auto_update_skills`).
 - **No network, CLI, or model calls in tests or examples.** Tests run against
   the mock CLIs in `inst/mock-cli/`; tests that spawn subprocesses call
   `testthat::skip_on_cran()`. Examples that need a real backend go in

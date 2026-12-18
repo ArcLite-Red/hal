@@ -20,7 +20,7 @@ review checklist.
 | A tool call executed without the client's permission policy | Blocker |
 | A credential, token, or real user data committed | Blocker |
 | Writing outside `tempdir()` from anything but an explicit user call | Error: CRAN policy |
-| Writing files, starting processes, or calling the network in `.onLoad()` / `.onAttach()` | Error: CRAN policy |
+| Writing files, prompting, starting processes, or calling the network in `.onLoad()` / `.onAttach()`, other than behind an off-by-default opt-in option | Error: CRAN policy |
 | A test or example that needs a real CLI, network, or credentials without `skip_on_cran()` or `\dontrun{}` | Error: CRAN check fails |
 
 ### R and package code

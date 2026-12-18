@@ -12,7 +12,7 @@ hal_install_skills(dest = NULL, force = FALSE, quiet = FALSE)
 is resolved against your real user profile, as Posit Assistant does.}
 
 \item{force}{Copy every skill even when the deployed copy already matches.
-Default \code{FALSE}.}
+Default \code{FALSE}. A folder without hal's stamp is still skipped.}
 
 \item{quiet}{Suppress the per-skill messages. Default \code{FALSE}.}
 }
@@ -29,7 +29,7 @@ hal upgrade changes a skill.
 }
 \details{
 hal writes outside the R session's temporary directory only because you
-called this function, and only after a yes:
+called this function, or opted in to automatic updates (below):
 \itemize{
 \item With \code{dest = NULL} in an interactive session, it shows which skills it
 will write to \verb{~/.posit/assistant/skills/} and asks first.
@@ -41,16 +41,29 @@ will write to \verb{~/.posit/assistant/skills/} and asks first.
 Each deployed skill carries a \code{.hal-version} stamp recording the hal version
 and a content hash of the skill. A skill is copied only when that hash no
 longer matches the one hal ships (or with \code{force = TRUE}), so running this
-again is cheap. A \verb{hal-*} skill that hal deployed earlier but no longer
-ships is removed; skills without hal's stamp are never touched. Posit
-Assistant picks up new or updated skills in your next conversation (start
-one with \verb{/new}).
+again is cheap. A new copy is made beside the old one and swapped in only
+when it is complete, so a failed copy leaves the old skill working. A
+\verb{hal-*} skill that hal deployed earlier but no longer ships is removed.
+A folder without hal's stamp is never touched, even one with the same name
+as a skill hal ships (hal warns and skips it). Posit Assistant picks up new
+or updated skills in your next conversation (start one with \verb{/new}).
+}
+\section{Keeping the skills up to date}{
 
 When hal is attached in an interactive session and its skills are installed
-in \verb{~/.posit/assistant/skills/} but out of date, hal asks once per R session
-whether to update them. It says nothing when they were never installed or
-are current. \code{options(hal.check_skills = FALSE)} turns that check off.
+in \verb{~/.posit/assistant/skills/} but out of date, hal prints a one-line
+notice once per session; it does not ask or write anything. It says nothing
+when the skills were never installed or are current.
+\itemize{
+\item \code{options(hal.auto_update_skills = TRUE)} (off by default; set it in your
+\code{.Rprofile}) updates out-of-date skills at attach instead of printing the
+notice. Setting it is your permission for hal to write to
+\verb{~/.posit/assistant/skills/} on attach. It only updates skills that are
+already installed; it never installs them the first time.
+\item \code{options(hal.check_skills = FALSE)} turns the check off entirely.
 }
+}
+
 \section{What this does not decide}{
 
 Which skills Posit Assistant loads, and when, is up to Posit Assistant: it
@@ -64,6 +77,9 @@ precedence over the copy installed here.
 hal_install_skills()                  # asks, then copies new or updated skills
 hal_install_skills(force = TRUE)      # re-copy every skill (still asks)
 hal_install_skills(dest = "~/.agents/skills")  # another searched directory
+
+# In .Rprofile, to keep installed skills current without being asked:
+options(hal.auto_update_skills = TRUE)
 }
 }
 \seealso{

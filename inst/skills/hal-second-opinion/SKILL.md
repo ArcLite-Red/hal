@@ -27,10 +27,9 @@ right.
    send. Include the code, the output or a description of the data, and the
    question. Ask it independently first, without your own answer, so it is
    not anchored on yours.
-3. **Ask with `hal::hal_ask()`.** For an R object, pipe it in so hal attaches
-   a description of it; for a plain question, call it with the text. The two
-   modes return different things: see `?hal::hal_ask`. It runs in a separate
-   hal session, so it does not touch the user's `hal()` conversation.
+3. **Ask with `hal::hal_ask()`.** How to pass an R object or a plain
+   question, and what each returns, is on `?hal::hal_ask`; read it before the
+   first call.
 4. **Say which model answered.** `hal::hal_status()` reports the backend and
    model. To ask a particular model, see `?hal::hal_models` and
    `?hal::hal_configure`.
@@ -47,8 +46,7 @@ checking the source, not by counting votes.
 
 ## What is sent
 
-`hal::hal_ask()` sends the question, and a description of any piped object
-(character data in full), to the backend hal is using. Do not include
-credentials or data the user has not agreed to share with that backend.
-hal's credential scan catches only known key formats; its limits are on
-`?hal::hal_configure`.
+Everything you pass to `hal::hal_ask()` goes to the backend hal is using
+(what exactly is on `?hal::hal_ask`). Do not include credentials or data the
+user has not agreed to share with that backend. hal's credential scan catches
+only known key formats; its limits are on `?hal::hal_configure`.

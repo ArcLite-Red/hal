@@ -4,11 +4,13 @@
   with `hal-second-opinion`, which has Posit Assistant ask another model
   through `hal_ask()` and compare answers. It asks before writing to
   `~/.posit/assistant/skills/` and, outside an interactive session, writes
-  only to a `dest` you name. When hal is attached interactively and its
-  skills are installed but out of date, it asks once per session whether to
-  update them; it says nothing if they were never installed.
-  `options(hal.check_skills = FALSE)` turns the check off. `hal_status()`
-  now reports the skills' state.
+  only to a `dest` you name. It never replaces a folder it did not install,
+  and swaps in a new copy only once it is complete. When hal is attached
+  interactively and its skills are installed but out of date, it prints a
+  one-line notice (nothing if they were never installed);
+  `options(hal.auto_update_skills = TRUE)`, off by default, updates them at
+  attach instead, and `options(hal.check_skills = FALSE)` turns the check
+  off. `hal_status()` now reports the skills' state.
 
 * Help pages now link to related functions ("Other conversation functions",
   and so on), grouped as in the reference index, so `?hal_ask` leads to
