@@ -81,8 +81,8 @@ Other client functions:
     \describe{
       \item{\code{model}}{Model identifier (e.g., \code{"claude-sonnet-5"}, \code{"gpt-5.2"}).
 Passed as \code{--model} to the CLI at startup. If \code{NULL}, falls back to the
-\code{HAL_MODEL_COPILOT} environment variable, then \code{COPILOT_MODEL}, then
-the server default.}
+\code{hal.default_model} option, then the \code{HAL_MODEL_COPILOT} environment
+variable, then \code{COPILOT_MODEL}, then the server default.}
       \item{\code{cli_path}}{Path to the Copilot CLI binary. If \code{NULL},
 searches \code{PATH} and common install locations.}
       \item{\code{permission_policy}}{How to handle tool permission requests:

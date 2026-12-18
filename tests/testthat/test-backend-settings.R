@@ -31,7 +31,76 @@ test_that("backend: option wins over HAL_BACKEND, which wins over auto", {
 test_that("an invalid HAL_BACKEND errors and names where it came from", {
   local_clean_settings()
   withr::local_envvar(HAL_BACKEND = "bogus")
-  expect_error(hal:::.hal_backend(), "HAL_BACKEND")
+  err <- expect_error(hal:::.hal_backend(), class = "hal_backend_error")
+  expect_identical(err$source, "HAL_BACKEND environment variable")
+})
+
+test_that("HAL_BACKEND forgives case and surrounding spaces", {
+  local_clean_settings()
+  withr::local_envvar(HAL_BACKEND = " Claude ")
+  expect_identical(hal:::.hal_backend(), "claude")
+})
+
+test_that("hal_config() still returns, naming the source, when HAL_BACKEND is invalid", {
+  local_clean_settings()
+  withr::local_envvar(HAL_BACKEND = "claud")
+  cfg <- hal_config()
+  expect_identical(cfg$backend, NA_character_)
+  expect_identical(cfg$backend_source, "HAL_BACKEND environment variable")
+  expect_identical(cfg$default_model, NA_character_)
+})
+
+test_that("hal_status() points an invalid HAL_BACKEND at .Renviron", {
+  local_clean_settings()
+  withr::local_envvar(HAL_BACKEND = "claud")
+  res <- suppressMessages(hal_status())
+  expect_identical(res$backend_source, "HAL_BACKEND environment variable")
+  expect_match(res$next_step, ".Renviron", fixed = TRUE)
+  expect_match(res$detail, "claud", fixed = TRUE)
+
+  withr::local_options(hal.backend = "claud")
+  res <- suppressMessages(hal_status())
+  expect_match(res$next_step, "hal_configure", fixed = TRUE)
+})
+
+test_that("an R option beats the environment for directly built Copilot clients", {
+  local_clean_settings()
+  withr::local_envvar(HAL_MODEL_COPILOT = "from-env")
+  expect_identical(hal:::.hal_model_override("copilot")$value, "from-env")
+  withr::local_options(hal.default_model = "from-option")
+  expect_identical(hal:::.hal_model_override("copilot")$value, "from-option")
+  # Nothing set: NULL, so a direct HalClient keeps the server's default.
+  withr::local_options(hal.default_model = NULL)
+  withr::local_envvar(HAL_MODEL_COPILOT = NA)
+  expect_null(hal:::.hal_model_override("copilot"))
+})
+
+test_that("an empty hal.default_model falls through to the environment everywhere", {
+  # Regression: hal_do() and hal_excel() read the option themselves and
+  # passed "" on as the model.
+  local_clean_settings()
+  withr::local_options(hal.default_model = "")
+  withr::local_envvar(HAL_MODEL_CLAUDE = "opus")
+  got <- NULL
+  local_mocked_bindings(HalClientClaude = list(new = function(...) { got <<- list(...); "client" }))
+  hal:::.hal_make_client("claude", model = NULL)
+  expect_identical(got$model, "opus")
+
+  seen <- "not called"
+  local_mocked_bindings(HalChat = list(new = function(model = NULL, ...) {
+    seen <<- model
+    stop("stop here")
+  }))
+  try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
+  expect_null(seen)   # left to .hal_make_client(), which skips the empty option
+})
+
+test_that("hal_models() marks the configured default, not the built-in one", {
+  local_clean_settings()
+  withr::local_options(hal.backend = "claude")
+  withr::local_envvar(HAL_MODEL_CLAUDE = "opus")
+  df <- hal_models()
+  expect_identical(df$id[df$is_default], "opus")
 })
 
 test_that("model: option, then HAL_MODEL_<backend>, then COPILOT_MODEL, then built-in", {

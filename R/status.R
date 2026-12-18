@@ -45,17 +45,26 @@ hal_status <- function() {
   # ---- Package + backend resolution -----------------------------------------
   version <- as.character(utils::packageVersion("hal"))
   backend <- tryCatch(.hal_backend(), error = function(e) NA_character_)
-  backend_source <- .hal_backend_setting()$source
+  backend_setting <- .hal_backend_setting()
+  backend_source <- backend_setting$source
 
   cli::cli_alert_info("hal {version} | backend: {.val {backend}} ({backend_source})")
 
   if (is.na(backend)) {
-    next_step <- "Set a valid backend: hal_configure(backend = \"vscode\"|\"copilot\"|\"claude\")"
-    cli::cli_alert_danger("Backend option is invalid.")
+    bad <- paste(format(backend_setting$value), collapse = " ")
+    next_step <- if (identical(backend_source, "HAL_BACKEND environment variable")) {
+      "Fix HAL_BACKEND in .Renviron (usethis::edit_r_environ()), then restart R"
+    } else {
+      "Set a valid backend: hal_configure(backend = \"vscode\"|\"copilot\"|\"claude\")"
+    }
+    detail <- sprintf("invalid backend %s from %s", bad, backend_source)
+    cli::cli_alert_danger(
+      "Backend {.val {bad}} from {backend_source} is not valid: use {.val copilot}, {.val claude} or {.val vscode}."
+    )
     cli::cli_alert_info("Next step: {.code {next_step}}")
     return(invisible(list(
       backend = NA_character_, backend_source = backend_source,
-      available = FALSE, detail = "invalid backend option",
+      available = FALSE, detail = detail,
       session_active = FALSE, model = NULL, model_source = NA_character_,
       skills = NA_character_,
       next_step = next_step
@@ -83,7 +92,7 @@ hal_status <- function() {
     model_source <- "active session"
     n_turns <- tryCatch(length(session$chat$get_turns()), error = function(e) NA_integer_)
     cli::cli_alert_success(
-      "Session active | model: {.val {model %||% 'backend default'}} | turns: {n_turns}"
+      "Session active | model: {.val {model}} | turns: {n_turns}"
     )
   } else {
     setting <- .hal_model_setting(backend)

@@ -32,8 +32,8 @@ HalClient <- R6::R6Class(
     #' @description Create a new Copilot SDK client.
     #' @param model Model identifier (e.g., `"claude-sonnet-5"`, `"gpt-5.2"`).
     #'   Passed as `--model` to the CLI at startup. If `NULL`, falls back to the
-    #'   `HAL_MODEL_COPILOT` environment variable, then `COPILOT_MODEL`, then
-    #'   the server default.
+    #'   `hal.default_model` option, then the `HAL_MODEL_COPILOT` environment
+    #'   variable, then `COPILOT_MODEL`, then the server default.
     #' @param cli_path Path to the Copilot CLI binary. If `NULL`,
     #'   searches `PATH` and common install locations.
     #' @param permission_policy How to handle tool permission requests:
@@ -53,7 +53,7 @@ HalClient <- R6::R6Class(
                           on_text = NULL, on_tool_call = NULL,
                           on_thought = NULL, quiet = FALSE) {
       private$cli_info <- find_hal_cli(cli_path)
-      private$model_id <- model %||% .hal_model_env("copilot")$value
+      private$model_id <- model %||% .hal_model_override("copilot")$value
       private$request_id <- 0L
       private$started <- FALSE
       private$initialized <- FALSE

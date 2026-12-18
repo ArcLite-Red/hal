@@ -25,7 +25,8 @@
   if (!is.null(opt) && !identical(opt, "")) {
     return(list(value = opt, source = "hal.backend option"))
   }
-  env <- Sys.getenv("HAL_BACKEND", "")
+  # Case and surrounding spaces are forgiven in .Renviron.
+  env <- tolower(trimws(Sys.getenv("HAL_BACKEND", "")))
   if (nzchar(env)) {
     return(list(value = env, source = "HAL_BACKEND environment variable"))
   }
@@ -58,7 +59,7 @@
     cli::cli_abort(c(
       "Unknown hal backend: {.val {b}} (from {src}).",
       "i" = "Valid backends: {.val copilot}, {.val claude}, {.val vscode}."
-    ))
+    ), class = c("hal_backend_error", "hal_error"), source = src)
   }
   b
 }
@@ -72,12 +73,22 @@
 #' @noRd
 .hal_model_setting <- function(backend = NULL) {
   b <- .hal_backend(backend)
+  .hal_model_override(b) %||%
+    list(value = .hal_default_model(b), source = paste("built-in default for", b))
+}
+
+#' The model set by the user (option, then environment variable), or NULL
+#'
+#' NULL means "nothing set": callers that defer to a server default (a
+#' directly built HalClient) use this instead of .hal_model_setting().
+#' @keywords internal
+#' @noRd
+.hal_model_override <- function(backend) {
   opt <- getOption("hal.default_model", NULL)
   if (is.character(opt) && length(opt) == 1L && !is.na(opt) && nzchar(opt)) {
     return(list(value = opt, source = "hal.default_model option"))
   }
-  .hal_model_env(b) %||%
-    list(value = .hal_default_model(b), source = paste("built-in default for", b))
+  .hal_model_env(backend)
 }
 
 #' The model set for `backend` by environment variable, or NULL

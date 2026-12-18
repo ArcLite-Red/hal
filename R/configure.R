@@ -359,7 +359,9 @@ hal_configure <- function(
 #'   `default_model` are the values hal will use, and `backend_source` and
 #'   `default_model_source` say where each came from (an R option, an
 #'   environment variable, or hal's automatic default); see "Defaults from
-#'   .Renviron" in [hal_configure()].
+#'   .Renviron" in [hal_configure()]. When the backend setting is invalid,
+#'   `backend`, `default_model` and `default_model_source` are `NA` and
+#'   `backend_source` names the setting to fix.
 #'
 #' @examples
 #' cfg <- hal_config()
@@ -368,16 +370,23 @@ hal_configure <- function(
 #' @family configuration functions
 #' @export
 hal_config <- function() {
+  backend_setting <- .hal_backend_setting()
+  backend <- tryCatch(.hal_backend(), error = function(e) NA_character_)
+  model_setting <- if (is.na(backend)) {
+    list(value = NA_character_, source = NA_character_)
+  } else {
+    .hal_model_setting(backend)
+  }
   list(
     # Display
     use_colors        = getOption("hal.use_colors", TRUE),
     stream            = getOption("hal.stream", TRUE),
     stream_speed      = getOption("hal.stream_speed", "medium"),
     # Connection
-    backend           = .hal_backend(),
-    backend_source    = .hal_backend_setting()$source,
-    default_model     = .hal_model_setting()$value,
-    default_model_source = .hal_model_setting()$source,
+    backend           = backend,
+    backend_source    = backend_setting$source,
+    default_model     = model_setting$value,
+    default_model_source = model_setting$source,
     # Governance
     eval_denylist     = getOption("hal.eval_denylist",
                                  .HAL_DEFAULT_EVAL_DENYLIST),

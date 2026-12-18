@@ -329,7 +329,7 @@ hal_model_info <- function(id = NULL, client = NULL) {
     as.integer(m$maxInputTokens %||% NA_integer_)
   }, integer(1))
 
-  default_id <- .hal_default_model("vscode")
+  default_id <- .hal_model_setting("vscode")$value
   data.frame(
     id = ids,
     name = names_,
@@ -367,7 +367,7 @@ hal_model_info <- function(id = NULL, client = NULL) {
     family = c("light", "standard", "heavy"),
     usage = c("1x", "3x", "15x"),      # tier of the resolved model (approximate)
     multiplier = c(1, 3, 15),
-    is_default = ids == .hal_default_model("claude"),
+    is_default = ids == .hal_model_setting("claude")$value,
     # Native Anthropic context windows: Sonnet/Opus are 1M, Haiku is 200K.
     # These are larger than the same families get through Copilot/vscode.lm,
     # which cap their hosted variants near 200K (see .hal_model_context_windows).

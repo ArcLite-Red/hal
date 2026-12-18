@@ -11,7 +11,9 @@ A named list of configuration values. \code{backend} and
 \code{default_model} are the values hal will use, and \code{backend_source} and
 \code{default_model_source} say where each came from (an R option, an
 environment variable, or hal's automatic default); see "Defaults from
-.Renviron" in \code{\link[=hal_configure]{hal_configure()}}.
+.Renviron" in \code{\link[=hal_configure]{hal_configure()}}. When the backend setting is invalid,
+\code{backend}, \code{default_model} and \code{default_model_source} are \code{NA} and
+\code{backend_source} names the setting to fix.
 }
 \description{
 Returns a named list of all active settings.

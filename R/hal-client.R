@@ -6,8 +6,8 @@
 #'
 #' @param model Model identifier (e.g., `"claude-sonnet-5"`, `"gpt-5.2"`).
 #'   Passed as `--model` to the CLI at startup. If `NULL`, falls back to the
-#'   `HAL_MODEL_COPILOT` environment variable, then `COPILOT_MODEL`, then the
-#'   server default.
+#'   `hal.default_model` option, then the `HAL_MODEL_COPILOT` environment
+#'   variable, then `COPILOT_MODEL`, then the server default.
 #' @param cli_path Path to the Copilot CLI binary. If `NULL`, searches
 #'   `PATH` and common install locations.
 #' @param permission_policy How to handle tool permission requests:
