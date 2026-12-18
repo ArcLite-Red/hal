@@ -192,10 +192,10 @@ BRIDGE_VERSION <- "0.1.4"
 hal_install_bridge <- function(local_path = NULL, force = FALSE) {
   .hal_warn_vscode_deprecated()
   if (!.is_positron()) {
-    cli::cli_warn(c(
-      "!" = "{.fn hal_install_bridge} is intended for Positron sessions.",
-      "i" = "{.envvar POSITRON_VERSION} is not set; continuing anyway."
-    ))
+    # An alert, not a second warning: one action, one warning.
+    cli::cli_alert_info(
+      "{.envvar POSITRON_VERSION} is not set, so this is not a Positron session; continuing anyway."
+    )
   }
 
   vsix <- if (!is.null(local_path)) {

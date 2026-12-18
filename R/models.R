@@ -8,8 +8,10 @@
 #'   Anthropic resolves to the latest model of each tier -- the Claude CLI
 #'   exposes no live model list. Pass a concrete id (e.g. `"claude-opus-5"`)
 #'   to `model=` if you need to pin a version.
-#' - **vscode**: queries the hal-bridge `/models` endpoint, which returns
-#'   whatever models `vscode.lm` exposes to your Copilot session.
+#' - **vscode** (deprecated, warns once per session): queries the hal-bridge
+#'   `/models` endpoint, which returns whatever models `vscode.lm` exposes.
+#'   Positron 2026.12 removed the bundled Copilot Chat, so this is often
+#'   empty; use the copilot backend instead.
 #'
 #' @param client A [HalClient] instance, or `NULL` to create one (Copilot only).
 #' @return A data frame with columns:
@@ -39,7 +41,6 @@ hal_models <- function(client = NULL) {
   }
 
   if (is.null(client) && identical(.hal_backend(), "vscode")) {
-    .hal_warn_vscode_deprecated()
     return(.hal_vscode_models())
   }
 
@@ -134,7 +135,6 @@ hal_model_info <- function(id = NULL, client = NULL) {
   }
 
   if (is.null(client) && identical(.hal_backend(), "vscode")) {
-    .hal_warn_vscode_deprecated()
     df <- .hal_vscode_models()
     row <- df[df$id == id, , drop = FALSE]
     if (nrow(row) == 0) {
@@ -315,6 +315,7 @@ hal_model_info <- function(id = NULL, client = NULL) {
 # vscode.lm, so it's reported as NA. is_default is set to TRUE for the
 # entry whose id matches the backend's default model ("auto").
 .hal_vscode_models <- function() {
+  .hal_warn_vscode_deprecated()
   info <- tryCatch(.hal_bridge_discover(), error = function(e) NULL)
   if (is.null(info)) return(.hal_empty_models_df())
 

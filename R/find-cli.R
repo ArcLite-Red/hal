@@ -124,14 +124,16 @@ find_hal_cli <- function(cli_path = NULL) {
 #' Check whether the active backend's transport is ready
 #'
 #' Dispatches by backend:
-#' - `vscode`: bridge port file exists and `/version` responds.
+#' - `vscode` (deprecated): bridge port file exists and `/version`
+#'   responds.
 #' - `copilot`: Copilot CLI binary found and `--version` succeeds.
 #' - `claude`: Claude CLI binary found and `--version` succeeds.
 #'
 #' Honors the `hal.backend` option / explicit argument so callers can probe
 #' a specific backend without switching the session default.
 #'
-#' @param backend Optional backend id (`"vscode"`, `"copilot"`, `"claude"`).
+#' @param backend Optional backend id (`"copilot"`, `"claude"`, or the
+#'   deprecated `"vscode"`).
 #'   If `NULL`, uses the resolved default for this session.
 #' @return `TRUE` if the backend's transport is reachable, `FALSE` otherwise.
 #'

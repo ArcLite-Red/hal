@@ -39,9 +39,10 @@
 
 #' Warn, once per session, that the vscode backend is deprecated
 #'
-#' Called where the vscode backend is actually used (client creation, model
-#' listing, bridge install and status, setup), not where it is merely
-#' resolved, so hal_status() and hal_config() stay quiet.
+#' Called where the vscode backend is actually used: HalClientVSCode's
+#' initialize(), .hal_vscode_models(), hal_setup(), hal_install_bridge() and
+#' hal_bridge_status(). Not where it is merely resolved or probed, so
+#' hal_status() and hal_config() stay quiet.
 #' @keywords internal
 #' @noRd
 .hal_warn_vscode_deprecated <- function() {
@@ -163,9 +164,6 @@
   switch(b,
     copilot = do.call(HalClient$new, args),
     claude  = do.call(HalClientClaude$new, args),
-    vscode  = {
-      .hal_warn_vscode_deprecated()
-      do.call(HalClientVSCode$new, args)
-    }
+    vscode  = do.call(HalClientVSCode$new, args)  # warns in initialize()
   )
 }

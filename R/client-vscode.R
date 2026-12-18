@@ -24,6 +24,7 @@ HalClientVSCode <- R6::R6Class(
                           permission_policy = "auto-allow",
                           on_text = NULL, on_tool_call = NULL,
                           on_thought = NULL, quiet = FALSE) {
+      .hal_warn_vscode_deprecated()
       # `cli_path` accepted for API parity; ignored (no CLI here).
       private$model_id <- model
       private$permission_policy <- permission_policy

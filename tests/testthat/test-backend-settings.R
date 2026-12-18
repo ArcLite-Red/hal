@@ -193,7 +193,9 @@ local_vscode_warning_unshown <- function(env = parent.frame()) {
 
 test_that("using the vscode backend warns that it is deprecated, once per session", {
   local_vscode_warning_unshown()
-  local_mocked_bindings(HalClientVSCode = list(new = function(...) "client"))
+  # The warning lives in the client's constructor, so every path that builds
+  # a vscode client (the factory, hal_chat(), a client passed to
+  # hal_models()) gets it. Constructing one starts nothing.
   expect_warning(hal:::.hal_make_client("vscode", quiet = TRUE),
                  class = "hal_deprecated_warning")
   expect_no_warning(hal:::.hal_make_client("vscode", quiet = TRUE))
@@ -212,10 +214,52 @@ test_that("resolving or reporting the vscode backend does not warn", {
   withr::local_options(hal.backend = "vscode")
   expect_no_warning(hal:::.hal_backend())
   expect_no_warning(hal_config())
+  withr::local_envvar(POSITRON_VERSION = NA)   # probe stops at "not in Positron"
+  expect_no_warning(suppressMessages(hal_status()))
 })
 
 test_that("other backends never get the vscode deprecation warning", {
   local_vscode_warning_unshown()
   local_mocked_bindings(HalClientClaude = list(new = function(...) "client"))
   expect_no_warning(hal:::.hal_make_client("claude", quiet = TRUE))
+})
+
+test_that("hal_status() on vscode: a responding bridge with no models is not ready", {
+  # Positron 2026.12 removed Copilot Chat: the bridge answers but vscode.lm
+  # has no models, so "Ready" would point the wrong way.
+  local_clean_settings()
+  local_vscode_warning_unshown()
+  td <- withr::local_tempdir()
+  withr::local_envvar(c(.bridge_env(td), POSITRON_VERSION = "2026.12"))
+  withr::local_options(hal.backend = "vscode")
+  .write_port_file(list(port = 1234L, token = "t"))
+  models <- list()
+  local_mocked_bindings(
+    .hal_bridge_get_json = function(port, path, token = NULL) {
+      if (path == "/version") list(version = hal:::BRIDGE_VERSION) else models
+    },
+    .hal_status_skills = function() NA_character_
+  )
+  expect_no_warning(res <- suppressMessages(hal_status()))
+  expect_false(res$available)
+  expect_match(res$next_step, "copilot", fixed = TRUE)
+
+  models <- list(list(id = "gpt-x", name = "GPT X"))   # older Positron: works
+  res <- suppressMessages(hal_status())
+  expect_true(res$available)
+  expect_null(res$next_step)
+})
+
+test_that("hal_setup()'s Copilot path verifies Copilot, not the configured backend", {
+  # Regression: it called hal_available() with no backend, so a user with
+  # HAL_BACKEND=vscode had a working Copilot install reported as failed.
+  local_clean_settings()
+  withr::local_options(hal.backend = "vscode")
+  asked <- NULL
+  local_mocked_bindings(hal_available = function(backend = NULL) {
+    asked <<- backend
+    FALSE
+  })
+  suppressMessages(hal:::.hal_setup_finish(quiet = TRUE))
+  expect_identical(asked, "copilot")
 })
