@@ -313,13 +313,16 @@
   # Idempotency: skip if already registered
   session <- .hal_get_session()
   if (isTRUE(session$eval_tools_registered)) return(invisible(TRUE))
+  # IPC directory first: if it cannot be created, nothing is marked done.
+  if (is.null(session$ipc_dir)) session$ipc_dir <- .hal_new_ipc_dir()
   session$eval_tools_registered <- TRUE
 
   chat$register_tool(.hal_eval_r_tool_def())
 
   # Permission bridge: registered unconditionally because it's only invoked
-  # when the Claude backend emits `--permission-prompt-tool` (i.e., when the
-  # user supplies a function policy). Harmless on Copilot.
+  # when the Claude backend emits `--permission-prompt-tool` (an "ask" or
+  # function policy). Harmless on Copilot. A claude client outside a hal()
+  # session sets up its own (HalClientClaude ensure_permission_bridge()).
   chat$register_tool(.hal_permission_prompt_tool_def())
 
   # Self-help: lets the model fetch authoritative Rd content for hal topics
@@ -328,20 +331,34 @@
   if (!is.null(help_def)) chat$register_tool(help_def)
 
   # Set up IPC for live eval_r + permission round-trips
-  session <- .hal_get_session()
-  if (is.null(session$ipc_dir)) {
-    session$ipc_dir <- tempfile("hal_ipc_")
-    # mode = "0700": the IPC dir carries eval-request code and results that the
-    # parent session executes. Owner-only perms stop another local user from
-    # dropping a request-*.json (code injection) or reading results. POSIX-only;
-    # Windows ignores `mode` but %TEMP% is already per-user. Defense in depth on
-    # top of R's per-session tempdir (itself 0700).
-    dir.create(session$ipc_dir, recursive = TRUE, showWarnings = FALSE,
-               mode = "0700")
-  }
-
   client <- chat$get_client()
   client$set_ipc(session$ipc_dir, .hal_ipc_eval_fn, .hal_ipc_permission_fn)
 
   invisible(TRUE)
+}
+
+#' Create an owner-only IPC directory under tempdir()
+#'
+#' mode = "0700": the IPC dir carries eval-request code and results that the
+#' parent session executes. Owner-only perms stop another local user from
+#' dropping a request-*.json (code injection) or reading results. POSIX-only;
+#' Windows ignores `mode` but %TEMP% is already per-user. Defense in depth on
+#' top of R's per-session tempdir (itself 0700).
+#'
+#' Errors if the directory cannot be created: otherwise every eval and
+#' permission request would fail later with no hint why.
+#' @return The directory path.
+#' @keywords internal
+#' @noRd
+.hal_new_ipc_dir <- function(create = dir.create) {
+  dir <- tempfile("hal_ipc_")
+  create(dir, recursive = TRUE, showWarnings = FALSE, mode = "0700")
+  if (!dir.exists(dir)) {
+    cli::cli_abort(
+      c("Could not create hal's IPC directory {.path {dir}}.",
+        "i" = "Check that {.path {tempdir()}} is writable (antivirus or EDR software can lock it)."),
+      class = c("hal_ipc_error", "hal_error")
+    )
+  }
+  dir
 }

@@ -606,56 +606,271 @@ test_that("the permission log names the call the way the prompt does", {
 })
 
 # =============================================================================
-# hal_do() / hal_excel() workers follow hal.permission_policy (#13)
+# Workers and standalone claude clients (#12, #13)
 # =============================================================================
 
-test_that("workers use hal.permission_policy, defaulting to auto-allow", {
-  withr::local_options(hal.permission_policy = NULL)
-  expect_identical(hal:::.hal_worker_permission_policy("copilot"), "auto-allow")
-
-  f <- function(params) "allow-once"
-  for (p in list("auto-deny", "ask", f)) {
-    withr::local_options(hal.permission_policy = p)
-    expect_identical(hal:::.hal_worker_permission_policy("copilot"), p)
-  }
-})
-
-test_that("claude workers run ask and function policies as auto-deny", {
-  # The permission_prompt bridge exists only in a hal() session (#12).
-  for (p in list("ask", function(params) "allow")) {
-    withr::local_options(hal.permission_policy = p)
-    expect_identical(hal:::.hal_worker_permission_policy("claude"), "auto-deny")
-  }
-  for (p in c("auto-allow", "auto-deny")) {
-    withr::local_options(hal.permission_policy = p)
-    expect_identical(hal:::.hal_worker_permission_policy("claude"), p)
-  }
-})
-
-test_that("hal_do() and hal_excel() hand the policy to their worker", {
-  withr::local_options(hal.backend = "copilot", hal.permission_policy = "auto-deny")
+test_that("hal_do() and hal_excel() hand hal.permission_policy to their worker", {
   withr::local_envvar(HAL_BACKEND = NA)
   seen <- list()
   local_mocked_bindings(HalChat = list(new = function(..., permission_policy = "auto-allow") {
     seen[[length(seen) + 1L]] <<- permission_policy
     stop("stop here")
   }))
+  run_workers <- function() {
+    try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
+    try(hal:::.hal_excel_translate_one(
+      list(cached = NA), data.frame(), list(), model = NULL, tol = 1e-8,
+      max_retries = 0L
+    ), silent = TRUE)
+  }
 
-  try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
-  try(hal:::.hal_excel_translate_one(
-    list(cached = NA), data.frame(), list(), model = NULL, tol = 1e-8,
-    max_retries = 0L
-  ), silent = TRUE)
-
+  withr::local_options(hal.backend = "copilot", hal.permission_policy = "auto-deny")
+  run_workers()
   expect_identical(seen, list("auto-deny", "auto-deny"))
 
-  # On claude, the workers get the mapped policy, not the raw option.
+  # claude gets "ask" as is, now that its client sets up the bridge (#12).
   withr::local_options(hal.backend = "claude", hal.permission_policy = "ask")
   seen <- list()
-  try(suppressWarnings(suppressMessages(hal_do(mtcars, "keep rows"))), silent = TRUE)
-  try(hal:::.hal_excel_translate_one(
-    list(cached = NA), data.frame(), list(), model = NULL, tol = 1e-8,
-    max_retries = 0L
-  ), silent = TRUE)
-  expect_identical(seen, list("auto-deny", "auto-deny"))
+  run_workers()
+  expect_identical(seen, list("ask", "ask"))
+
+  withr::local_options(hal.permission_policy = NULL)
+  seen <- list()
+  run_workers()
+  expect_identical(seen, list("auto-allow", "auto-allow"))
+})
+
+# Run one mock prompt and return the flags the CLI received.
+prompt_args <- function(client) {
+  args_file <- withr::local_tempfile()
+  withr::local_envvar(HAL_MOCK_ARGS_FILE = args_file)
+  client$prompt("hi")
+  readLines(args_file, warn = FALSE)
+}
+
+test_that("a standalone claude client with ask or a function sets up the bridge", {
+  # One function call per client, so each defer stops its own client.
+  check <- function(p) {
+    client <- mock_claude_client("basic", permission_policy = p)
+    withr::defer(client$stop())
+    args <- prompt_args(client)
+
+    i <- match("--permission-prompt-tool", args)
+    expect_false(is.na(i))
+    expect_identical(args[i + 1L], "mcp__r-tools__permission_prompt")
+    expect_true("--mcp-config" %in% args)
+    allowed <- args[match("--allowedTools", args) + 1L]
+    expect_match(allowed, "mcp__r-tools__permission_prompt", fixed = TRUE)
+
+    priv <- client$.__enclos_env__$private
+    dir <- priv$ipc_dir
+    expect_true(dir.exists(dir))
+    expect_identical(normalizePath(dirname(dir)), normalizePath(tempdir()))
+
+    # A second turn reuses the same directory.
+    prompt_args(client)
+    expect_identical(priv$ipc_dir, dir)
+
+    client$stop()
+    expect_false(dir.exists(dir))
+    expect_null(priv$ipc_permission_fn)
+  }
+  check("ask")
+  check(function(params) "allow")
+})
+
+test_that("auto-allow and auto-deny claude clients get no bridge", {
+  check <- function(p) {
+    client <- mock_claude_client("basic", permission_policy = p)
+    withr::defer(client$stop())
+    args <- prompt_args(client)
+    expect_false("--permission-prompt-tool" %in% args)
+    expect_false("--mcp-config" %in% args)
+    expect_null(client$.__enclos_env__$private$ipc_dir)
+  }
+  check("auto-allow")
+  check("auto-deny")
+})
+
+test_that("the bridge alone keeps the user's MCP servers; hal tools stay strict", {
+  # --strict-mcp-config hides the user's Claude Code MCP servers, so an
+  # "ask" policy on its own must not add it.
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(client$stop())
+  expect_false("--strict-mcp-config" %in% prompt_args(client))
+
+  other <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(other$stop())
+  other$register_tools(list(eval_r = hal:::.hal_eval_r_tool_def()))
+  args <- prompt_args(other)
+  expect_true("--strict-mcp-config" %in% args)
+})
+
+test_that("an IPC directory that cannot be created is an error", {
+  expect_error(
+    hal:::.hal_new_ipc_dir(create = function(...) FALSE),
+    class = "hal_ipc_error"
+  )
+  dir <- hal:::.hal_new_ipc_dir()
+  withr::defer(unlink(dir, recursive = TRUE))
+  expect_true(dir.exists(dir))
+})
+
+test_that(".hal_policy_fn maps policies to the bridge's function", {
+  f <- function(params) "allow"
+  expect_identical(hal:::.hal_policy_fn(f), f)
+  expect_identical(hal:::.hal_policy_fn("ask"), hal:::.hal_ask_policy)
+  expect_null(hal:::.hal_policy_fn("auto-allow"))
+  expect_null(hal:::.hal_policy_fn("auto-deny"))
+})
+
+test_that("a standalone claude client answers with its own policy", {
+  session <- hal:::.hal_get_session()
+  saved <- session$permission_policy_fn
+  withr::defer(session$permission_policy_fn <- saved)
+  session$permission_policy_fn <- function(params) stop("session policy used")
+
+  called <- NULL
+  policy <- function(params) {
+    called <<- params
+    if (identical(params$tool_name, "Bash")) "allow" else "deny"
+  }
+  client <- mock_claude_client("basic", permission_policy = policy)
+  withr::defer(client$stop())
+  prompt_args(client)
+  priv <- client$.__enclos_env__$private
+
+  ask <- function(id, tool) {
+    req <- jsonlite::toJSON(
+      list(id = id, kind = "permission", tool_name = tool,
+           input = list(command = "ls")),
+      auto_unbox = TRUE
+    )
+    writeLines(as.character(req), file.path(priv$ipc_dir, paste0("request-", id, ".json")))
+    priv$process_ipc()
+    resp <- jsonlite::fromJSON(
+      readLines(file.path(priv$ipc_dir, paste0("response-", id, ".json")), warn = FALSE),
+      simplifyVector = FALSE
+    )
+    jsonlite::fromJSON(resp$result, simplifyVector = FALSE)$behavior
+  }
+
+  expect_identical(ask("p1", "Bash"), "allow")
+  expect_identical(called$backend, "claude")
+  expect_identical(called$input$command, "ls")
+  expect_identical(ask("p2", "Write"), "deny")
+})
+
+test_that("a standalone claude client with ask asks in the console", {
+  asked <- NULL
+  local_mocked_bindings(.hal_ask_permission = function(tool_name, input, ...) {
+    asked <<- tool_name
+    list(allow = TRUE, reason = "")
+  })
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(client$stop())
+  prompt_args(client)
+  priv <- client$.__enclos_env__$private
+
+  req <- jsonlite::toJSON(
+    list(id = "a1", kind = "permission", tool_name = "Edit", input = list(path = "x.R")),
+    auto_unbox = TRUE
+  )
+  writeLines(as.character(req), file.path(priv$ipc_dir, "request-a1.json"))
+  priv$process_ipc()
+  resp <- jsonlite::fromJSON(
+    readLines(file.path(priv$ipc_dir, "response-a1.json"), warn = FALSE),
+    simplifyVector = FALSE
+  )
+  expect_identical(asked, "Edit")
+  expect_identical(jsonlite::fromJSON(resp$result)$behavior, "allow")
+})
+
+test_that("a hal() session's IPC directory and handler are kept", {
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(client$stop())
+  dir <- withr::local_tempdir()
+  handler <- function(req) list(result = '{"behavior":"deny"}', error = NULL)
+  client$set_ipc(dir, permission_fn = handler)
+  prompt_args(client)
+  priv <- client$.__enclos_env__$private
+  expect_identical(priv$ipc_dir, dir)
+  expect_identical(priv$ipc_permission_fn, handler)
+})
+
+test_that("strict mode is fixed with the MCP config, not per turn", {
+  # Registering a tool after the first turn only warns (the config is
+  # already built), so it must not switch strict on partway through.
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(client$stop())
+  expect_false("--strict-mcp-config" %in% prompt_args(client))
+  expect_warning(
+    client$register_tools(list(eval_r = hal:::.hal_eval_r_tool_def())),
+    "will not take effect"
+  )
+  expect_false("--strict-mcp-config" %in% prompt_args(client))
+})
+
+test_that("a failed IPC directory leaves no half-built hal() session", {
+  session <- hal:::.hal_get_session()
+  saved <- as.list(session)
+  withr::defer({
+    rm(list = ls(session, all.names = TRUE), envir = session)
+    list2env(saved, envir = session)
+  })
+  session$chat <- NULL
+  session$ipc_dir <- NULL
+  withr::local_options(hal.session_quiet = TRUE, hal.init_quiet = TRUE,
+                       hal.permission_policy = NULL)
+
+  stopped <- FALSE
+  fake_chat <- list(
+    register_tool = function(...) invisible(NULL),
+    get_client = function() list(stop = function() stopped <<- TRUE,
+                                 set_ipc = function(...) invisible(NULL))
+  )
+  local_mocked_bindings(
+    HalChat = list(new = function(...) fake_chat),
+    .hal_new_ipc_dir = function(...) {
+      cli::cli_abort("no dir", class = c("hal_ipc_error", "hal_error"))
+    }
+  )
+
+  expect_error(hal:::.hal_initialize(model = "m", force = TRUE),
+               class = "hal_ipc_error")
+  expect_null(session$chat)
+  expect_false(isTRUE(session$eval_tools_registered))
+  expect_true(stopped)
+})
+
+test_that("a failed hal() init removes the IPC directory it created", {
+  session <- hal:::.hal_get_session()
+  saved <- as.list(session)
+  withr::defer({
+    rm(list = ls(session, all.names = TRUE), envir = session)
+    list2env(saved, envir = session)
+  })
+  session$chat <- NULL
+  session$ipc_dir <- NULL
+  withr::local_options(hal.session_quiet = TRUE, hal.init_quiet = TRUE,
+                       hal.permission_policy = NULL)
+
+  made <- tempfile("hal_ipc_test_")
+  withr::defer(unlink(made, recursive = TRUE))
+  fake_chat <- list(
+    register_tool = function(...) stop("register failed"),
+    get_client = function() list(stop = function() invisible(NULL))
+  )
+  local_mocked_bindings(
+    HalChat = list(new = function(...) fake_chat),
+    .hal_new_ipc_dir = function(...) {
+      dir.create(made)
+      made
+    }
+  )
+
+  expect_error(hal:::.hal_initialize(model = "m", force = TRUE), "register failed")
+  expect_false(dir.exists(made))
+  expect_null(session$ipc_dir)
+  expect_null(session$chat)
 })

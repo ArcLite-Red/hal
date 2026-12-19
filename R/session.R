@@ -70,13 +70,7 @@
   # bridge (and any other IPC handler) can find the user's callback. "ask"
   # goes through the same bridge as .hal_ask_policy. Other string policies
   # map to CLI flags directly.
-  session$permission_policy_fn <- if (is.function(perm)) {
-    perm
-  } else if (identical(perm, "ask")) {
-    .hal_ask_policy
-  } else {
-    NULL
-  }
+  session$permission_policy_fn <- .hal_policy_fn(perm)
 
   # Helper: close active thought block (called on thought->tool or thought->text)
   close_thought <- function() {
@@ -135,7 +129,15 @@
   # Always register eval_r (inert without system prompt nudge from use_env).
   # Works on both Copilot (via ACP + --additional-mcp-config) and Claude
   # (via --mcp-config + --strict-mcp-config).
-  .hal_ensure_eval_tools(session$chat)
+  # If this fails, drop the half-built chat so the next hal() call starts
+  # over instead of reusing a client with no IPC.
+  tryCatch(.hal_ensure_eval_tools(session$chat), error = function(e) {
+    try(session$chat$get_client()$stop(), silent = TRUE)
+    session$chat <- NULL
+    if (!is.null(session$ipc_dir)) unlink(session$ipc_dir, recursive = TRUE)
+    session$ipc_dir <- NULL
+    stop(e)
+  })
 
   # Data transmission notice
   .hal_data_notice()
