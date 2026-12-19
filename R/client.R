@@ -275,6 +275,10 @@ HalClient <- R6::R6Class(
     #'   `thoughts`, and `events`.
     prompt = function(text, timeout = NULL) {
       if (is.null(timeout)) timeout <- getOption("hal.prompt_timeout", 60)
+      # Messages left over from a prompt that failed (timeout, error) belong
+      # to that turn, not this one: drop them, as hal did before the queue.
+      private$read_buffer <- ""
+      private$pending <- list()
       if (is.null(private$session_id)) self$new_session()
 
       id <- private$next_id()
@@ -657,6 +661,9 @@ HalClient <- R6::R6Class(
           private$pending <- c(private$pending, result$parsed)
 
           while (length(private$pending)) {
+            # cancel() from a callback: stop here, and let drain_turn()
+            # answer what is left (permissions as cancelled).
+            if (private$cancelled) break
             # Take each message off the shared queue before handling it, so
             # an interrupt part-way through leaves the rest for drain_turn().
             obj <- private$pending[[1]]
@@ -750,8 +757,9 @@ HalClient <- R6::R6Class(
           }
         }
 
-        # Check for IPC eval_r requests from MCP subprocess
-        private$process_ipc()
+        # Check for IPC eval_r requests from MCP subprocess (not once
+        # cancelled: drain_turn() refuses them instead)
+        if (!private$cancelled) private$process_ipc()
 
         private$check_alive()
       }
@@ -968,13 +976,11 @@ HalClient <- R6::R6Class(
     # settings (model, tools, IPC). The next request starts a fresh CLI and
     # session; the old conversation is not carried over.
     restart_process = function() {
-      if (!is.null(private$process) && private$process$is_alive()) {
-        private$process$kill()
-      }
-      for (f in c(private$mcp_tools_path, private$mcp_script_path,
-                  private$mcp_config_path)) {
-        if (!is.null(f) && file.exists(f)) unlink(f)
-      }
+      # State first, so an interrupt part-way through still leaves a client
+      # whose next request starts a fresh CLI.
+      proc <- private$process
+      mcp_files <- c(private$mcp_tools_path, private$mcp_script_path,
+                     private$mcp_config_path)
       private$mcp_tools_path <- NULL
       private$mcp_script_path <- NULL
       private$mcp_config_path <- NULL
@@ -984,6 +990,13 @@ HalClient <- R6::R6Class(
       private$read_buffer <- ""
       private$pending <- list()
       private$generation <- private$generation + 1L
+      # The whole tree: a launcher (`gh copilot`) would otherwise leave the
+      # real agent running the old turn.
+      if (!is.null(proc) && proc$is_alive()) proc$kill_tree()
+      for (f in mcp_files) if (file.exists(f)) unlink(f)
+      # eval_r requests the old turn wrote before it died must not run on
+      # the next prompt.
+      private$process_ipc(refuse = TRUE)
       cli::cli_warn(c(
         "!" = "The Copilot CLI did not stop the turn, so hal restarted it.",
         "i" = "Your next prompt starts a new Copilot session: the model will not remember this conversation."

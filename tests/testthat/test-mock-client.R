@@ -383,9 +383,15 @@ test_that("a turn the CLI does not stop in time restarts the CLI", {
 
 test_that("a second Ctrl+C during the drain restarts the CLI at once", {
   setup <- function(priv) {
-    # Stand-in for the user pressing Ctrl+C while hal waits.
+    # Stand-in for the user pressing Ctrl+C (once) while hal waits.
+    pressed <- FALSE
     unlockBinding("process_ipc", priv)
-    priv$process_ipc <- function(refuse = FALSE) if (refuse) rlang::interrupt()
+    priv$process_ipc <- function(refuse = FALSE) {
+      if (refuse && !pressed) {
+        pressed <<- TRUE
+        rlang::interrupt()
+      }
+    }
   }
   started <- Sys.time()
   expect_warning(
@@ -457,4 +463,93 @@ test_that("an eval_r interrupted by Ctrl+C still gets an answer", {
   expect_true(interrupted)
   resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-e2.json")))
   expect_match(resp$error, "Interrupted")
+})
+
+test_that("cancel() stops the rest of the batch from running", {
+  # The text and a permission request arrive in one read; cancel() from the
+  # text callback must keep the request from being approved by policy.
+  run <- cancel_run("cancel_burst", function(client) client$cancel())
+  expect_identical(readLines(run$log),
+                   c("cancel mock-session-001", "permission cancelled"))
+  expect_identical(run$priv$generation, 0L)
+})
+
+test_that("messages left from a failed prompt do not reach the next one", {
+  client <- mock_client("basic")
+  withr::defer(client$stop())
+  client$prompt("first", timeout = 20)
+  priv <- client$.__enclos_env__$private
+  priv$pending <- list(list(
+    jsonrpc = "2.0", method = "session/update",
+    params = list(update = list(sessionUpdate = "agent_message_chunk",
+                                content = list(type = "text", text = "STALE")))
+  ))
+  expect_identical(client$prompt("second", timeout = 20)$text,
+                   "Hello from MockCopilot.")
+})
+
+test_that("a restart kills the process tree and refuses leftover IPC requests", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  ipc_dir <- withr::local_tempdir()
+  ran <- FALSE
+  client <- HalClient$new(quiet = TRUE)
+  client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "ran", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "late", kind = "eval", code = "1"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-late.json"))
+
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() TRUE,
+                       kill = function() killed <<- c(killed, "kill"),
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  priv$session_id <- "s1"
+  priv$started <- TRUE
+
+  expect_warning(priv$restart_process(), "restarted")
+  expect_identical(killed, "kill_tree")
+  expect_false(ran)
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-late.json")))
+  expect_match(resp$error, "cancelled")
+})
+
+test_that("an interrupt during the restart still leaves a fresh client", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(is_alive = function() TRUE,
+                       kill_tree = function() rlang::interrupt())
+  priv$session_id <- "s1"
+  priv$started <- TRUE
+  priv$initialized <- TRUE
+
+  tryCatch(priv$restart_process(), interrupt = function(cnd) NULL)
+
+  expect_null(priv$session_id)
+  expect_false(priv$started)
+  expect_false(priv$initialized)
+  expect_identical(priv$generation, 1L)
+})
+
+test_that("no IPC request runs normally once cancel() is called", {
+  calls <- list()
+  setup <- function(priv) {
+    original <- priv$process_ipc
+    unlockBinding("process_ipc", priv)
+    priv$process_ipc <- function(refuse = FALSE) {
+      calls[[length(calls) + 1L]] <<- c(cancelled = priv$cancelled, refuse = refuse)
+      original(refuse = refuse)
+    }
+  }
+  run <- cancel_run("cancel", function(client) client$cancel(), setup = setup)
+  after_cancel <- Filter(function(x) x[["cancelled"]], calls)
+  expect_true(length(after_cancel) > 0)
+  expect_true(all(vapply(after_cancel, function(x) x[["refuse"]], logical(1))))
 })
