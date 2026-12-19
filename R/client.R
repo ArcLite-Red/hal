@@ -139,6 +139,8 @@ HalClient <- R6::R6Class(
       private$started <- FALSE
       private$initialized <- FALSE
       private$session_id <- NULL
+      private$read_buffer <- ""
+      private$pending <- list()
       # Clean up temp MCP files
       for (f in c(private$mcp_tools_path, private$mcp_script_path,
                    private$mcp_config_path)) {
@@ -273,6 +275,10 @@ HalClient <- R6::R6Class(
     #'   `thoughts`, and `events`.
     prompt = function(text, timeout = NULL) {
       if (is.null(timeout)) timeout <- getOption("hal.prompt_timeout", 60)
+      # Messages left over from a prompt that failed (timeout, error) belong
+      # to that turn, not this one: drop them, as hal did before the queue.
+      private$read_buffer <- ""
+      private$pending <- list()
       if (is.null(private$session_id)) self$new_session()
 
       id <- private$next_id()
@@ -302,8 +308,11 @@ HalClient <- R6::R6Class(
         interrupt = function(cnd) {
           private$cancelled <- TRUE
           cli::cli_inform(c("!" = "Prompt interrupted."))
-          # Return whatever has been collected so far
-          private$partial_response
+          # Return whatever has been collected so far, after telling the CLI
+          # to stop the turn (otherwise it keeps running tools).
+          partial <- private$partial_response
+          tryCatch(private$cancel_turn(id), error = function(e) NULL)
+          partial
         }
       )
     },
@@ -422,7 +431,10 @@ HalClient <- R6::R6Class(
     #'
     #' @return The saved (previous) session ID (invisibly).
     swap_session = function() {
+      # Tagged with the CLI generation: after a restart (see cancel()) the
+      # saved session no longer exists, and restore_session() drops it.
       saved <- private$session_id
+      if (!is.null(saved)) attr(saved, "generation") <- private$generation
       private$session_id <- NULL
       self$new_session()
       invisible(saved)
@@ -432,7 +444,11 @@ HalClient <- R6::R6Class(
     #' @param session_id The session ID returned by `swap_session()`.
     #' @return Invisibly returns `self`.
     restore_session = function(session_id) {
-      private$session_id <- session_id
+      gen <- attr(session_id, "generation")
+      if (!is.null(gen) && !identical(gen, private$generation)) {
+        session_id <- NULL  # the CLI restarted; next prompt starts a session
+      }
+      private$session_id <- as.vector(session_id)
       invisible(self)
     },
 
@@ -444,6 +460,15 @@ HalClient <- R6::R6Class(
     #'
     #' For interactive use, pressing Ctrl+C (ESC in RStudio) during a prompt
     #' achieves the same effect automatically.
+    #'
+    #' Either way, hal also tells the Copilot CLI to stop the turn (ACP
+    #' `session/cancel`) and waits up to 5 seconds for it to finish. Tool
+    #' permission requests that arrive meanwhile are answered as cancelled,
+    #' and `eval_r` requests are refused rather than run. If the CLI has not
+    #' finished by then, or you press Ctrl+C again, hal restarts the CLI
+    #' with a warning: nothing from the old turn can run, but the next
+    #' prompt starts a new Copilot session, so the model does not remember
+    #' the conversation so far.
     #'
     #' @return Invisibly returns `self`.
     cancel = function() {
@@ -496,6 +521,10 @@ HalClient <- R6::R6Class(
     initialized = FALSE,
     quiet = FALSE,
     session_id = NULL,
+    read_buffer = "",
+    pending = list(),
+    generation = 0L,
+    cancel_timeout = 5,
     agent_info = NULL,
     permission_policy = "auto-allow",
     registered_tools = list(),
@@ -558,15 +587,17 @@ HalClient <- R6::R6Class(
     # Discards any notifications (used for initialize, session/new)
     receive_response = function(id, timeout = 60) {
       deadline <- Sys.time() + timeout
-      buffer <- ""
 
       while (Sys.time() < deadline) {
         chunk <- private$read_stdout(500)
-        if (nzchar(chunk)) {
-          result <- private$parse_ndjson_chunk(buffer, chunk)
-          buffer <- result$buffer
+        if (nzchar(chunk) || length(private$pending)) {
+          result <- private$parse_ndjson_chunk(private$read_buffer, chunk)
+          private$read_buffer <- result$buffer
+          private$pending <- c(private$pending, result$parsed)
 
-          for (obj in result$parsed) {
+          while (length(private$pending)) {
+            obj <- private$pending[[1]]
+            private$pending <- private$pending[-1]
             if (!is.null(obj$id) && obj$id == id) {
               if (!is.null(obj$error)) {
                 cli::cli_abort(c(
@@ -592,7 +623,6 @@ HalClient <- R6::R6Class(
     # - tool_call / tool_call_update events: captured in tool_calls list
     receive_prompt_response = function(id, timeout = 60) {
       deadline <- Sys.time() + timeout
-      buffer <- ""
       text_parts <- character()
       thought_parts <- character()
       events <- list()
@@ -616,18 +646,29 @@ HalClient <- R6::R6Class(
         # Check programmatic cancel
         if (private$cancelled) {
           cli::cli_inform(c("!" = "Prompt cancelled."))
-          return(build_partial())
+          partial <- build_partial()
+          tryCatch(private$cancel_turn(id), error = function(e) NULL)
+          return(partial)
         }
 
         chunk <- private$read_stdout(500)
-        if (nzchar(chunk)) {
+        if (nzchar(chunk) || length(private$pending)) {
           # Reset deadline on activity -- server-side tool calls can be slow
           deadline <- Sys.time() + timeout
 
-          result <- private$parse_ndjson_chunk(buffer, chunk)
-          buffer <- result$buffer
+          result <- private$parse_ndjson_chunk(private$read_buffer, chunk)
+          private$read_buffer <- result$buffer
+          private$pending <- c(private$pending, result$parsed)
 
-          for (obj in result$parsed) {
+          while (length(private$pending)) {
+            # cancel() from a callback: stop here, and let drain_turn()
+            # answer what is left (permissions as cancelled).
+            if (private$cancelled) break
+            # Take each message off the shared queue before handling it, so
+            # an interrupt part-way through leaves the rest for drain_turn().
+            obj <- private$pending[[1]]
+            private$pending <- private$pending[-1]
+
             # Permission request -- has an id and method
             if (identical(obj$method, "session/request_permission") &&
                 !is.null(obj$id)) {
@@ -716,8 +757,9 @@ HalClient <- R6::R6Class(
           }
         }
 
-        # Check for IPC eval_r requests from MCP subprocess
-        private$process_ipc()
+        # Check for IPC eval_r requests from MCP subprocess (not once
+        # cancelled: drain_turn() refuses them instead)
+        if (!private$cancelled) private$process_ipc()
 
         private$check_alive()
       }
@@ -797,7 +839,9 @@ HalClient <- R6::R6Class(
     # Process pending IPC eval_r requests from the MCP subprocess.
     # The MCP script writes request-{id}.json files; we eval the code locally
     # and write response-{id}.json files back.
-    process_ipc = function() {
+    # With `refuse = TRUE` (draining a cancelled turn), every request is
+    # answered with an error and nothing runs.
+    process_ipc = function(refuse = FALSE) {
       if (is.null(private$ipc_dir)) return()
       if (!dir.exists(private$ipc_dir)) return()
 
@@ -812,9 +856,31 @@ HalClient <- R6::R6Class(
         }
         unlink(req_file)
 
+        write_resp <- function(result) {
+          resp_list <- list(id = req$id, result = result$result,
+                            error = result$error)
+          # Plot vision: base64 PNG rides along as an extra field; the
+          # subprocess passes unknown fields through untouched.
+          if (!is.null(result$image)) resp_list$image <- result$image
+          resp <- as.character(jsonlite::toJSON(
+            resp_list, auto_unbox = TRUE, null = "null"
+          ))
+          resp_file <- file.path(private$ipc_dir,
+                                 paste0("response-", req$id, ".json"))
+          if (!.hal_atomic_write(resp_file, resp)) {
+            cli::cli_warn(c(
+              "!" = "IPC response write failed for {.val {req$id}}.",
+              "i" = "Likely an antivirus / EDR file lock on tempdir."
+            ))
+          }
+        }
+
         kind <- req$kind %||% "eval"
-        result <- if (identical(kind, "permission") &&
-                      is.function(private$ipc_permission_fn)) {
+        result <- if (refuse) {
+          list(result = NULL,
+               error = "The turn was cancelled, so this request was not run.")
+        } else if (identical(kind, "permission") &&
+                   is.function(private$ipc_permission_fn)) {
           tryCatch(
             private$ipc_permission_fn(req),
             error = function(e) list(
@@ -825,35 +891,117 @@ HalClient <- R6::R6Class(
         } else if (identical(kind, "eval") &&
                    is.function(private$ipc_eval_fn) &&
                    !is.null(req$code)) {
-          tryCatch(
-            private$ipc_eval_fn(req$code),
-            error = function(e) list(
-              result = NULL,
-              error = paste("IPC eval error:", conditionMessage(e))
-            )
+          # On Ctrl+C, answer before the interrupt unwinds: otherwise the MCP
+          # subprocess waits out its own timeout and the turn cannot end.
+          withCallingHandlers(
+            tryCatch(
+              private$ipc_eval_fn(req$code),
+              error = function(e) list(
+                result = NULL,
+                error = paste("IPC eval error:", conditionMessage(e))
+              )
+            ),
+            interrupt = function(cnd) {
+              write_resp(list(result = NULL, error = "Interrupted by the user."))
+            }
           )
         } else {
           list(result = NULL,
                error = paste0("No IPC handler for kind: ", kind))
         }
 
-        resp_list <- list(id = req$id, result = result$result,
-                          error = result$error)
-        # Plot vision: base64 PNG rides along as an extra field; the
-        # subprocess passes unknown fields through untouched.
-        if (!is.null(result$image)) resp_list$image <- result$image
-        resp <- as.character(jsonlite::toJSON(
-          resp_list, auto_unbox = TRUE, null = "null"
-        ))
-        resp_file <- file.path(private$ipc_dir,
-                               paste0("response-", req$id, ".json"))
-        if (!.hal_atomic_write(resp_file, resp)) {
-          cli::cli_warn(c(
-            "!" = "IPC response write failed for {.val {req$id}}.",
-            "i" = "Likely an antivirus / EDR file lock on tempdir."
-          ))
-        }
+        write_resp(result)
       }
+    },
+
+    # Stop an in-flight turn (Ctrl+C or cancel()): send ACP's session/cancel
+    # notification and drain the turn (drain_turn()). If the CLI has not
+    # ended the turn within private$cancel_timeout seconds, or the user
+    # presses Ctrl+C again, restart the CLI: the old turn's output cannot
+    # be told apart from a new turn's, so a turn left running would leak.
+    cancel_turn = function(id) {
+      if (is.null(private$session_id) || is.null(private$process) ||
+          !private$process$is_alive()) {
+        return(invisible(FALSE))
+      }
+      cli::cli_inform(c(
+        "i" = "Stopping the turn (press Ctrl+C again to force)..."
+      ))
+      msg <- jsonlite::toJSON(
+        list(jsonrpc = "2.0", method = "session/cancel",
+             params = list(sessionId = private$session_id)),
+        auto_unbox = TRUE
+      )
+      done <- tryCatch({
+        private$send_ndjson(msg)
+        private$drain_turn(id, private$cancel_timeout)
+      },
+      interrupt = function(cnd) FALSE,
+      error = function(e) FALSE)
+      if (!isTRUE(done)) private$restart_process()
+      invisible(isTRUE(done))
+    },
+
+    # Read and discard the rest of a cancelled turn until the CLI answers
+    # its session/prompt (ACP stopReason "cancelled"). Messages already
+    # queued are handled first. Permission requests get ACP's `cancelled`
+    # outcome and IPC requests are refused, so nothing more runs. Returns
+    # TRUE once the answer arrives, FALSE on timeout or if the CLI exits.
+    drain_turn = function(id, timeout) {
+      deadline <- Sys.time() + timeout
+      while (Sys.time() < deadline && private$process$is_alive()) {
+        while (length(private$pending)) {
+          obj <- private$pending[[1]]
+          private$pending <- private$pending[-1]
+          if (identical(obj$method, "session/request_permission") &&
+              !is.null(obj$id)) {
+            private$send_permission_outcome(obj$id, NULL)
+            next
+          }
+          if (is.null(obj$method) && !is.null(obj$id) && obj$id == id) {
+            return(TRUE)
+          }
+        }
+        private$process_ipc(refuse = TRUE)
+        chunk <- private$read_stdout(100)
+        if (!nzchar(chunk)) next
+        res <- private$parse_ndjson_chunk(private$read_buffer, chunk)
+        private$read_buffer <- res$buffer
+        private$pending <- c(private$pending, res$parsed)
+      }
+      FALSE
+    },
+
+    # Kill the CLI after a turn it would not stop, keeping the client's
+    # settings (model, tools, IPC). The next request starts a fresh CLI and
+    # session; the old conversation is not carried over.
+    restart_process = function() {
+      # State first, so an interrupt part-way through still leaves a client
+      # whose next request starts a fresh CLI.
+      proc <- private$process
+      mcp_files <- c(private$mcp_tools_path, private$mcp_script_path,
+                     private$mcp_config_path)
+      private$mcp_tools_path <- NULL
+      private$mcp_script_path <- NULL
+      private$mcp_config_path <- NULL
+      private$started <- FALSE
+      private$initialized <- FALSE
+      private$session_id <- NULL
+      private$read_buffer <- ""
+      private$pending <- list()
+      private$generation <- private$generation + 1L
+      # The whole tree: a launcher (`gh copilot`) would otherwise leave the
+      # real agent running the old turn.
+      if (!is.null(proc) && proc$is_alive()) proc$kill_tree()
+      for (f in mcp_files) if (file.exists(f)) unlink(f)
+      # eval_r requests the old turn wrote before it died must not run on
+      # the next prompt.
+      private$process_ipc(refuse = TRUE)
+      cli::cli_warn(c(
+        "!" = "The Copilot CLI did not stop the turn, so hal restarted it.",
+        "i" = "Your next prompt starts a new Copilot session: the model will not remember this conversation."
+      ))
+      invisible()
     },
 
     check_alive = function() {

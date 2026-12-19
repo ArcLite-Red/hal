@@ -305,3 +305,251 @@ test_that("time spent answering a permission prompt does not use up the timeout"
   resp <- client$prompt("Edit a file", timeout = 2)
   expect_equal(resp$text, "Permission handled.")
 })
+
+# =============================================================================
+# Cancelling a turn sends ACP session/cancel and drains it (#14)
+# =============================================================================
+
+# A client whose on_text callback runs `act` when the turn's first chunk
+# arrives; returns the client, its log path, and the first prompt's result.
+# `timeout` is the drain limit before hal restarts the CLI.
+cancel_run <- function(scenario, act, timeout = 5, setup = function(priv) NULL) {
+  log <- withr::local_tempfile(.local_envir = parent.frame())
+  withr::local_envvar(HAL_MOCK_LOG = log, .local_envir = parent.frame())
+  client <- NULL
+  client <- mock_client(scenario, on_text = function(chunk) {
+    if (identical(chunk, "Working")) act(client)
+  })
+  withr::defer(client$stop(), envir = parent.frame())
+  priv <- client$.__enclos_env__$private
+  priv$cancel_timeout <- timeout
+  setup(priv)
+  res <- suppressMessages(client$prompt("start", timeout = 20))
+  list(client = client, priv = priv, log = log, res = res)
+}
+
+expect_clean_next_turn <- function(client) {
+  nxt <- suppressMessages(client$prompt("again", timeout = 20))
+  expect_identical(nxt$text, "Hello from MockCopilot.")
+}
+
+test_that("cancel() sends session/cancel and the next prompt is clean", {
+  run <- cancel_run("cancel", function(client) client$cancel())
+  expect_identical(run$res$text, "Working")
+  expect_identical(run$res$stop_reason, "interrupted")
+  expect_identical(readLines(run$log), "cancel mock-session-001")
+  expect_identical(run$priv$generation, 0L)   # no restart
+  expect_clean_next_turn(run$client)
+})
+
+test_that("Ctrl+C sends session/cancel and the next prompt is clean", {
+  # The interrupt fires inside the text callback, before that chunk reaches
+  # the partial response, so only the stop reason is checked here.
+  run <- cancel_run("cancel", function(client) rlang::interrupt())
+  expect_identical(run$res$stop_reason, "interrupted")
+  expect_identical(readLines(run$log), "cancel mock-session-001")
+  expect_identical(run$priv$generation, 0L)
+  expect_clean_next_turn(run$client)
+})
+
+test_that("permission requests during the drain are answered as cancelled", {
+  run <- cancel_run("cancel_permission", function(client) client$cancel())
+  expect_identical(readLines(run$log),
+                   c("cancel mock-session-001", "permission cancelled"))
+  expect_clean_next_turn(run$client)
+})
+
+test_that("messages read with the interrupted one are not lost", {
+  # The text and a permission request arrive in one read; Ctrl+C lands on
+  # the text, and the drain must still answer the queued request.
+  run <- cancel_run("cancel_burst", function(client) rlang::interrupt())
+  expect_identical(readLines(run$log),
+                   c("cancel mock-session-001", "permission cancelled"))
+  expect_identical(run$priv$generation, 0L)
+  expect_clean_next_turn(run$client)
+})
+
+test_that("a turn the CLI does not stop in time restarts the CLI", {
+  expect_warning(
+    run <- cancel_run("cancel_slow", function(client) client$cancel(), timeout = 1),
+    "restarted"
+  )
+  expect_identical(run$res$stop_reason, "interrupted")
+  expect_identical(run$priv$generation, 1L)
+  expect_null(run$client$get_session_id())
+  # A fresh CLI answers the next prompt; nothing from the old turn leaks.
+  expect_clean_next_turn(run$client)
+})
+
+test_that("a second Ctrl+C during the drain restarts the CLI at once", {
+  setup <- function(priv) {
+    # Stand-in for the user pressing Ctrl+C (once) while hal waits.
+    pressed <- FALSE
+    unlockBinding("process_ipc", priv)
+    priv$process_ipc <- function(refuse = FALSE) {
+      if (refuse && !pressed) {
+        pressed <<- TRUE
+        rlang::interrupt()
+      }
+    }
+  }
+  started <- Sys.time()
+  expect_warning(
+    run <- cancel_run("cancel_slow", function(client) client$cancel(),
+                      timeout = 30, setup = setup),
+    "restarted"
+  )
+  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 15)
+  expect_identical(run$res$stop_reason, "interrupted")
+  expect_identical(run$priv$generation, 1L)
+})
+
+test_that("hal_ask's saved session is dropped after a restart", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  saved <- structure("old-session", generation = 0L)
+
+  client$restore_session(saved)
+  expect_identical(client$get_session_id(), "old-session")
+
+  priv$generation <- 1L
+  client$restore_session(saved)
+  expect_null(client$get_session_id())
+})
+
+test_that("draining refuses IPC requests instead of running them", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  ipc_dir <- withr::local_tempdir()
+  ran <- FALSE
+  client <- HalClient$new(quiet = TRUE)
+  client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "ran", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "e1", kind = "eval", code = "file.remove('x')"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-e1.json"))
+
+  client$.__enclos_env__$private$process_ipc(refuse = TRUE)
+
+  expect_false(ran)
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-e1.json")))
+  expect_null(resp$result)
+  expect_match(resp$error, "cancelled")
+})
+
+test_that("an eval_r interrupted by Ctrl+C still gets an answer", {
+  # Otherwise the MCP subprocess waits out its own timeout and the turn
+  # cannot end.
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  ipc_dir <- withr::local_tempdir()
+  client <- HalClient$new(quiet = TRUE)
+  client$set_ipc(ipc_dir, eval_fn = function(code) rlang::interrupt())
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "e2", kind = "eval", code = "Sys.sleep(60)"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-e2.json"))
+
+  interrupted <- FALSE
+  tryCatch(client$.__enclos_env__$private$process_ipc(),
+           interrupt = function(cnd) interrupted <<- TRUE)
+
+  expect_true(interrupted)
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-e2.json")))
+  expect_match(resp$error, "Interrupted")
+})
+
+test_that("cancel() stops the rest of the batch from running", {
+  # The text and a permission request arrive in one read; cancel() from the
+  # text callback must keep the request from being approved by policy.
+  run <- cancel_run("cancel_burst", function(client) client$cancel())
+  expect_identical(readLines(run$log),
+                   c("cancel mock-session-001", "permission cancelled"))
+  expect_identical(run$priv$generation, 0L)
+})
+
+test_that("messages left from a failed prompt do not reach the next one", {
+  client <- mock_client("basic")
+  withr::defer(client$stop())
+  client$prompt("first", timeout = 20)
+  priv <- client$.__enclos_env__$private
+  priv$pending <- list(list(
+    jsonrpc = "2.0", method = "session/update",
+    params = list(update = list(sessionUpdate = "agent_message_chunk",
+                                content = list(type = "text", text = "STALE")))
+  ))
+  expect_identical(client$prompt("second", timeout = 20)$text,
+                   "Hello from MockCopilot.")
+})
+
+test_that("a restart kills the process tree and refuses leftover IPC requests", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  ipc_dir <- withr::local_tempdir()
+  ran <- FALSE
+  client <- HalClient$new(quiet = TRUE)
+  client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "ran", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "late", kind = "eval", code = "1"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-late.json"))
+
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() TRUE,
+                       kill = function() killed <<- c(killed, "kill"),
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  priv$session_id <- "s1"
+  priv$started <- TRUE
+
+  expect_warning(priv$restart_process(), "restarted")
+  expect_identical(killed, "kill_tree")
+  expect_false(ran)
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-late.json")))
+  expect_match(resp$error, "cancelled")
+})
+
+test_that("an interrupt during the restart still leaves a fresh client", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(is_alive = function() TRUE,
+                       kill_tree = function() rlang::interrupt())
+  priv$session_id <- "s1"
+  priv$started <- TRUE
+  priv$initialized <- TRUE
+
+  tryCatch(priv$restart_process(), interrupt = function(cnd) NULL)
+
+  expect_null(priv$session_id)
+  expect_false(priv$started)
+  expect_false(priv$initialized)
+  expect_identical(priv$generation, 1L)
+})
+
+test_that("no IPC request runs normally once cancel() is called", {
+  calls <- list()
+  setup <- function(priv) {
+    original <- priv$process_ipc
+    unlockBinding("process_ipc", priv)
+    priv$process_ipc <- function(refuse = FALSE) {
+      calls[[length(calls) + 1L]] <<- c(cancelled = priv$cancelled, refuse = refuse)
+      original(refuse = refuse)
+    }
+  }
+  run <- cancel_run("cancel", function(client) client$cancel(), setup = setup)
+  after_cancel <- Filter(function(x) x[["cancelled"]], calls)
+  expect_true(length(after_cancel) > 0)
+  expect_true(all(vapply(after_cancel, function(x) x[["refuse"]], logical(1))))
+})

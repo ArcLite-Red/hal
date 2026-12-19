@@ -407,6 +407,15 @@ observers, or a second thread. Does nothing if no prompt is active.
 
 For interactive use, pressing Ctrl+C (ESC in RStudio) during a prompt
 achieves the same effect automatically.
+
+Either way, hal also tells the Copilot CLI to stop the turn (ACP
+\code{session/cancel}) and waits up to 5 seconds for it to finish. Tool
+permission requests that arrive meanwhile are answered as cancelled,
+and \code{eval_r} requests are refused rather than run. If the CLI has not
+finished by then, or you press Ctrl+C again, hal restarts the CLI
+with a warning: nothing from the old turn can run, but the next
+prompt starts a new Copilot session, so the model does not remember
+the conversation so far.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalClient$cancel()}
