@@ -29,6 +29,11 @@ something is wrong -- the single next step to fix it.
 \details{
 This is the first thing to run when hal misbehaves, and the thing to
 paste into a bug report.
+
+On the copilot backend it also checks the token variables the Copilot CLI
+reads first: a classic GitHub token there breaks sign-in (see "Signing in
+to Copilot" in \code{\link[=hal_setup]{hal_setup()}}). Then \code{available} can be \code{TRUE} while
+\code{next_step} names the variable to fix. The token itself is never shown.
 }
 \examples{
 \dontrun{

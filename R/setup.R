@@ -26,7 +26,9 @@
 #' uses the first of these that is set: the `COPILOT_GITHUB_TOKEN`,
 #' `GH_TOKEN` or `GITHUB_TOKEN` environment variable, then the sign-in saved
 #' by `copilot login`, then your GitHub CLI sign-in (`gh auth login`). So if
-#' you already use `gh`, no separate login is needed.
+#' you already use `gh`, no separate login is needed, unless gh itself was
+#' signed in with a classic token (`gh auth login --with-token`), which hal
+#' cannot see.
 #'
 #' The CLI does not accept classic personal access tokens (`ghp_...`), and a
 #' token variable overrides `copilot login`. A classic token kept in one of
@@ -239,7 +241,7 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 #' @noRd
 .hal_copilot_token_fix <- function(var) {
   sprintf(
-    "Remove the classic token from %s (usethis::edit_r_environ()), or set COPILOT_GITHUB_TOKEN to a fine-grained token, then restart R",
+    "Remove the classic token from %s (in .Renviron via usethis::edit_r_environ(), or your system environment), or set COPILOT_GITHUB_TOKEN to a fine-grained token with the Copilot Requests permission; then restart R",
     var
   )
 }
@@ -295,8 +297,8 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
   if (!quiet) {
     cli::cli_h2("Authentication")
     cli_info <- tryCatch(find_hal_cli(), error = function(e) NULL)
-    if (!is.null(cli_info) && length(cli_info$prefix_args) > 0) {
-      # gh copilot path
+    gh_path <- !is.null(cli_info) && length(cli_info$prefix_args) > 0
+    if (gh_path) {
       cli::cli_alert_info(
         "Run {.code gh auth login} in your terminal to authenticate with GitHub."
       )
@@ -309,10 +311,11 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
       "i" = "This opens a browser for GitHub device flow authentication.",
       "i" = "You need a GitHub Copilot subscription (Free tier works).",
       "i" = "After login, credentials are cached automatically.",
-      "i" = "Already signed in with {.code gh auth login}? The Copilot CLI uses that too; see {.code ?hal_setup}."
+      if (!gh_path) c("i" = "Already signed in with {.code gh auth login}? The Copilot CLI uses that too; see {.code ?hal_setup}.")
     ))
-    .hal_warn_copilot_token()
   }
+  # Not tied to `quiet`: a sign-in that cannot work is always worth saying.
+  .hal_warn_copilot_token()
 
   # Offer to run login interactively
   if (interactive()) {

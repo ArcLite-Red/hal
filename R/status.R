@@ -17,6 +17,11 @@
 #' This is the first thing to run when hal misbehaves, and the thing to
 #' paste into a bug report.
 #'
+#' On the copilot backend it also checks the token variables the Copilot CLI
+#' reads first: a classic GitHub token there breaks sign-in (see "Signing in
+#' to Copilot" in [hal_setup()]). Then `available` can be `TRUE` while
+#' `next_step` names the variable to fix. The token itself is never shown.
+#'
 #' @return Invisibly, a list with elements `backend`, `backend_source`,
 #'   `available`, `detail`, `session_active`, `model`, `model_source`,
 #'   `skills`, and `next_step` (`NULL` when everything is ready).

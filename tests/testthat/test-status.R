@@ -180,3 +180,26 @@ test_that("hal_setup's sign-in step warns about a classic token, and mentions gh
   expect_true(any(grepl("classic GitHub token", out, fixed = TRUE)))
   expect_false(any(grepl(classic, out, fixed = TRUE)))
 })
+
+test_that("hal_setup's token warning shows even with quiet = TRUE", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GITHUB_TOKEN = NA, GH_TOKEN = classic)
+  local_mocked_bindings(
+    hal_available = function(...) TRUE,
+    .hal_cli_version = function() NULL,
+    find_hal_cli = function(...) list(command = "copilot", prefix_args = character())
+  )
+  out <- capture.output(hal:::.hal_setup_finish(quiet = TRUE), type = "message")
+  expect_true(any(grepl("classic GitHub token", out, fixed = TRUE)))
+})
+
+test_that("on the gh copilot path, setup does not repeat the gh sign-in hint", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GITHUB_TOKEN = NA, GH_TOKEN = NA)
+  local_mocked_bindings(
+    hal_available = function(...) TRUE,
+    .hal_cli_version = function() NULL,
+    find_hal_cli = function(...) list(command = "gh", prefix_args = c("copilot", "--"))
+  )
+  out <- capture.output(hal:::.hal_setup_finish(quiet = FALSE), type = "message")
+  expect_identical(sum(grepl("gh auth login", out, fixed = TRUE)), 1L)
+  expect_false(any(grepl("Already signed in", out, fixed = TRUE)))
+})

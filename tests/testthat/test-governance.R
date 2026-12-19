@@ -303,3 +303,10 @@ test_that("hal_ask() scans once, though the backend scans too", {
   )
   expect_identical(n, 1L)
 })
+
+test_that("the scanner catches the value of COPILOT_GITHUB_TOKEN", {
+  # A token format no pattern matches is still caught by its variable's value.
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = "zz-unpatterned-secret-value-123456")
+  res <- hal:::.hal_scan_credentials("here: zz-unpatterned-secret-value-123456")
+  expect_true(res$found)
+})
