@@ -101,3 +101,105 @@ test_that("the skills status line pluralises by the number of skills", {
   ))
   expect_message(hal:::.hal_status_skills(), "are from an older hal")
 })
+
+# A classic token where the Copilot CLI looks for one (see ?hal_setup) ---------
+
+classic <- "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"
+
+test_that("only the first token variable set counts, and only a classic token", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GH_TOKEN = NA, GITHUB_TOKEN = NA)
+  expect_null(hal:::.hal_copilot_token_problem())
+
+  withr::local_envvar(GITHUB_TOKEN = classic)
+  expect_identical(hal:::.hal_copilot_token_problem(), "GITHUB_TOKEN")
+
+  # GH_TOKEN comes first; a fine-grained token there is what the CLI uses.
+  withr::local_envvar(GH_TOKEN = "github_pat_abc123")
+  expect_null(hal:::.hal_copilot_token_problem())
+
+  withr::local_envvar(GH_TOKEN = classic)
+  expect_identical(hal:::.hal_copilot_token_problem(), "GH_TOKEN")
+
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = "gho_oauthtoken")
+  expect_null(hal:::.hal_copilot_token_problem())
+})
+
+test_that("GITHUB_PAT is not one of the variables the Copilot CLI reads", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GH_TOKEN = NA, GITHUB_TOKEN = NA,
+                      GITHUB_PAT = classic)
+  expect_null(hal:::.hal_copilot_token_problem())
+})
+
+test_that("hal_status makes a classic token the next step, without showing it", {
+  withr::local_options(hal.backend = "copilot")
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GITHUB_TOKEN = NA, GH_TOKEN = classic)
+  local_mocked_bindings(
+    .hal_status_cli = function(backend) list(ok = TRUE, detail = "Copilot CLI 1.0", next_step = NULL),
+    .hal_status_skills = function() "up to date"
+  )
+  out <- capture.output(res <- hal_status(), type = "message")
+  expect_true(res$available)
+  expect_match(res$next_step, "GH_TOKEN", fixed = TRUE)
+  expect_true(any(grepl("classic GitHub token", out, fixed = TRUE)))
+  expect_false(any(grepl(classic, c(out, res$next_step), fixed = TRUE)))
+})
+
+test_that("hal_status says nothing about tokens on the claude backend", {
+  withr::local_options(hal.backend = "claude")
+  withr::local_envvar(GH_TOKEN = classic)
+  local_mocked_bindings(
+    .hal_status_cli = function(backend) list(ok = TRUE, detail = "Claude Code 2.0", next_step = NULL),
+    .hal_status_skills = function() "up to date"
+  )
+  out <- capture.output(res <- hal_status(), type = "message")
+  expect_null(res$next_step)
+  expect_false(any(grepl("classic GitHub token", out, fixed = TRUE)))
+})
+
+test_that("hal_setup warns about a classic token when Copilot is already set up", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GH_TOKEN = NA, GITHUB_TOKEN = classic)
+  local_mocked_bindings(
+    hal_available = function(...) TRUE,
+    .hal_cli_version = function() NULL
+  )
+  out <- capture.output(hal_setup(backend = "copilot"), type = "message")
+  expect_true(any(grepl("GITHUB_TOKEN", out, fixed = TRUE)))
+  expect_true(any(grepl("classic GitHub token", out, fixed = TRUE)))
+  expect_false(any(grepl(classic, out, fixed = TRUE)))
+})
+
+test_that("hal_setup's sign-in step warns about a classic token, and mentions gh", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GITHUB_TOKEN = NA, GH_TOKEN = classic)
+  local_mocked_bindings(
+    hal_available = function(...) TRUE,
+    .hal_cli_version = function() NULL,
+    find_hal_cli = function(...) list(command = "copilot", prefix_args = character())
+  )
+  out <- capture.output(hal:::.hal_setup_finish(quiet = FALSE), type = "message")
+  expect_true(any(grepl("gh auth login", out, fixed = TRUE)))
+  expect_true(any(grepl("classic GitHub token", out, fixed = TRUE)))
+  expect_false(any(grepl(classic, out, fixed = TRUE)))
+})
+
+test_that("hal_setup's token warning shows even with quiet = TRUE", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GITHUB_TOKEN = NA, GH_TOKEN = classic)
+  local_mocked_bindings(
+    hal_available = function(...) TRUE,
+    .hal_cli_version = function() NULL,
+    find_hal_cli = function(...) list(command = "copilot", prefix_args = character())
+  )
+  out <- capture.output(hal:::.hal_setup_finish(quiet = TRUE), type = "message")
+  expect_true(any(grepl("classic GitHub token", out, fixed = TRUE)))
+})
+
+test_that("on the gh copilot path, setup does not repeat the gh sign-in hint", {
+  withr::local_envvar(COPILOT_GITHUB_TOKEN = NA, GITHUB_TOKEN = NA, GH_TOKEN = NA)
+  local_mocked_bindings(
+    hal_available = function(...) TRUE,
+    .hal_cli_version = function() NULL,
+    find_hal_cli = function(...) list(command = "gh", prefix_args = c("copilot", "--"))
+  )
+  out <- capture.output(hal:::.hal_setup_finish(quiet = FALSE), type = "message")
+  expect_identical(sum(grepl("gh auth login", out, fixed = TRUE)), 1L)
+  expect_false(any(grepl("Already signed in", out, fixed = TRUE)))
+})

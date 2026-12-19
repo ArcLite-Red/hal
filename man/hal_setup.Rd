@@ -39,6 +39,24 @@ be removed in a future release.
 
 Pass \code{backend = "claude"} to check the Claude Code CLI instead.
 }
+\section{Signing in to Copilot}{
+
+hal never handles your GitHub token; the Copilot CLI signs itself in. It
+uses the first of these that is set: the \code{COPILOT_GITHUB_TOKEN},
+\code{GH_TOKEN} or \code{GITHUB_TOKEN} environment variable, then the sign-in saved
+by \verb{copilot login}, then your GitHub CLI sign-in (\verb{gh auth login}). So if
+you already use \code{gh}, no separate login is needed, unless gh itself was
+signed in with a classic token (\verb{gh auth login --with-token}), which hal
+cannot see.
+
+The CLI does not accept classic personal access tokens (\code{ghp_...}), and a
+token variable overrides \verb{copilot login}. A classic token kept in one of
+those variables (for example in \code{.Renviron}) therefore breaks Copilot
+even after you sign in. \code{hal_setup()} and \code{\link[=hal_status]{hal_status()}} warn about this
+and name the variable. \code{GITHUB_PAT}, the name usethis and gitcreds use,
+is not read by the Copilot CLI.
+}
+
 \examples{
 \dontrun{
 hal_setup()                          # the configured backend (copilot by default)
