@@ -36,6 +36,7 @@ send_notification <- function(method, params) {
 
 session_id <- "mock-session-001"
 prompt_count <- 0L
+cancel_prompts <- 0L
 permission_id_counter <- 1000L
 
 # -- Prompt response generators ------------------------------------------------
@@ -178,6 +179,75 @@ respond_permission <- function(id, con) {
   send_result(id, list(stopReason = "end_turn"))
 }
 
+# -- Cancellation (ACP session/cancel) -------------------------------------------
+#
+# The first prompt starts a turn and waits for session/cancel; later prompts
+# answer like "basic". What the mock receives is appended to HAL_MOCK_LOG
+# (when set) so tests can check it.
+#   cancel             answers the cancel at once with stopReason "cancelled",
+#                      after one late update the client must not read as
+#                      part of the next prompt
+#   cancel_permission  after the cancel, sends one permission request (as if
+#                      it was already in flight) and logs the outcome
+#   cancel_slow        answers the cancel only after 6 seconds
+
+mock_log <- function(...) {
+  path <- Sys.getenv("HAL_MOCK_LOG", "")
+  if (nzchar(path)) cat(paste0(..., "\n"), file = path, append = TRUE)
+}
+
+read_msg <- function(con) {
+  repeat {
+    line <- readLines(con, n = 1, warn = FALSE)
+    if (length(line) == 0) return(NULL)
+    line <- trimws(line)
+    if (!nzchar(line)) next
+    msg <- tryCatch(fromJSON(line, simplifyVector = FALSE), error = function(e) NULL)
+    if (!is.null(msg)) return(msg)
+  }
+}
+
+respond_cancellable <- function(id, con, mode) {
+  send_notification("session/update", list(
+    sessionId = session_id,
+    update = list(sessionUpdate = "agent_message_chunk",
+                  content = list(type = "text", text = "Working"))
+  ))
+  repeat {
+    msg <- read_msg(con)
+    if (is.null(msg)) return()
+    if (identical(msg$method, "session/cancel")) {
+      mock_log("cancel ", msg$params$sessionId)
+      break
+    }
+  }
+  if (identical(mode, "cancel_permission")) {
+    permission_id_counter <<- permission_id_counter + 1L
+    perm_id <- permission_id_counter
+    send(list(jsonrpc = "2.0", id = perm_id,
+              method = "session/request_permission",
+              params = list(sessionId = session_id,
+                            options = list(list(optionId = "allow-once", kind = "allow_once"),
+                                           list(optionId = "reject-once", kind = "reject_once")),
+                            toolCall = list(title = "edit late.R", kind = "edit"))))
+    repeat {
+      msg <- read_msg(con)
+      if (is.null(msg)) return()
+      if (!is.null(msg$id) && msg$id == perm_id) {
+        mock_log("permission ", msg$result$outcome$outcome)
+        break
+      }
+    }
+  }
+  if (identical(mode, "cancel_slow")) Sys.sleep(6)
+  send_notification("session/update", list(
+    sessionId = session_id,
+    update = list(sessionUpdate = "agent_message_chunk",
+                  content = list(type = "text", text = "LATE"))
+  ))
+  send_result(id, list(stopReason = "cancelled"))
+}
+
 respond_error <- function(id) {
   send_error(id, -32000, "Mock error: something went wrong")
 }
@@ -238,7 +308,12 @@ handle <- function(msg, con) {
       error = function(e) ""
     )
 
-    if (scenario == "basic")      respond_basic(id)
+    if (scenario %in% c("cancel", "cancel_permission", "cancel_slow")) {
+      cancel_prompts <<- cancel_prompts + 1L
+      if (cancel_prompts == 1L) respond_cancellable(id, con, scenario)
+      else respond_basic(id)
+    }
+    else if (scenario == "basic")      respond_basic(id)
     else if (scenario == "echo")  respond_echo(id, prompt_text)
     else if (scenario == "tool_call") respond_tool_call(id)
     else if (scenario == "thoughts")  respond_thoughts(id)
