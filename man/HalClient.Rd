@@ -221,7 +221,10 @@ Custom tools are configured via \code{--additional-mcp-config} at CLI startup
 Sends \code{session/prompt} and reads \code{session/update} notifications until
 the final response arrives. Automatically creates a session if needed.
 The text is first checked for credentials and handled per
-\code{credential_action} (see \code{\link[=hal_configure]{hal_configure()}}).
+\code{credential_action} (see \code{\link[=hal_configure]{hal_configure()}}). If the prompt times out,
+or a callback or permission policy errors, while the CLI is still
+running the turn, hal stops the turn as \verb{$cancel()} does, then
+re-raises the error.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalClient$prompt(text, timeout = NULL)}

@@ -1,5 +1,11 @@
 # hal (development version)
 
+* On the copilot backend, a prompt that times out, or whose callback or
+  permission policy errors, now stops the agent's turn the same way Ctrl+C
+  does, then raises the error as before. Before, the CLI kept running the
+  turn, and its late output, permission requests and `eval_r` calls could
+  reach the next prompt (#29).
+
 * `hal_status()` and `hal_setup()` now warn when `COPILOT_GITHUB_TOKEN`,
   `GH_TOKEN` or `GITHUB_TOKEN` holds a classic GitHub token (`ghp_...`). The
   Copilot CLI rejects classic tokens, and these variables override

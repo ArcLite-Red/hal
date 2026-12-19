@@ -568,3 +568,48 @@ test_that("stop() kills the whole process tree", {
   client$stop()
   expect_identical(killed, "kill_tree")
 })
+
+# =============================================================================
+# A prompt that fails while the turn is open cancels it too (#29)
+# =============================================================================
+
+# A mock client logging to its own file; the turn waits for session/cancel.
+failing_run <- function(scenario = "cancel", on_text = NULL) {
+  log <- withr::local_tempfile(.local_envir = parent.frame())
+  withr::local_envvar(HAL_MOCK_LOG = log, .local_envir = parent.frame())
+  client <- mock_client(scenario, on_text = on_text)
+  withr::defer(client$stop(), envir = parent.frame())
+  list(client = client, log = log, priv = client$.__enclos_env__$private)
+}
+
+test_that("a prompt timeout cancels the turn before the error reaches the caller", {
+  run <- failing_run()
+  expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
+               "timed out")
+  expect_identical(readLines(run$log), "cancel mock-session-001")
+  expect_false(run$priv$turn_open)
+  expect_identical(run$priv$generation, 0L)   # drained, no restart
+  expect_clean_next_turn(run$client)
+})
+
+test_that("an error in a callback cancels the turn and is re-thrown as is", {
+  run <- failing_run(on_text = function(chunk) {
+    if (identical(chunk, "Working")) {
+      rlang::abort("callback broke", class = "my_callback_error")
+    }
+  })
+  expect_error(suppressMessages(run$client$prompt("start", timeout = 20)),
+               class = "my_callback_error")
+  expect_identical(readLines(run$log), "cancel mock-session-001")
+  expect_clean_next_turn(run$client)
+})
+
+test_that("an ACP error response closes the turn: no cancel, no wait", {
+  run <- failing_run("error")
+  started <- Sys.time()
+  expect_error(run$client$prompt("start", timeout = 20), "Copilot ACP error")
+  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 4)
+  expect_false(file.exists(run$log) && length(readLines(run$log)) > 0)
+  expect_false(run$priv$turn_open)
+  expect_identical(run$priv$generation, 0L)
+})
