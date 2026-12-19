@@ -83,7 +83,9 @@
 #' @param backend Character; transport backend: `"copilot"` (the default)
 #'   uses the GitHub Copilot CLI in ACP mode; `"claude"` uses Anthropic's
 #'   Claude Code CLI via `claude -p` with session resume. (The `"vscode"`
-#'   backend was removed; see [hal-defunct].) Overrides the `HAL_BACKEND` environment variable; see
+#'   backend was removed: Positron no longer bundles GitHub Copilot Chat,
+#'   which supplied its models; use copilot, in Positron too.) Overrides the
+#'   `HAL_BACKEND` environment variable; see
 #'   "Defaults from .Renviron". Takes effect on next session init (call
 #'   `hal_reset()` to apply immediately).
 #' @param quiet Logical; suppress confirmation messages (default: FALSE).
@@ -180,7 +182,12 @@ hal_configure <- function(
   changes <- list()
 
   if (!is.null(backend)) {
-    # .hal_backend() validates, and explains that "vscode" was removed.
+    if (!is.character(backend) || length(backend) != 1L || is.na(backend) ||
+        !nzchar(backend)) {
+      cli::cli_abort("{.arg backend} must be {.val copilot} or {.val claude}.",
+                     class = c("hal_backend_error", "hal_error"))
+    }
+    # .hal_backend() validates the name, and explains that "vscode" was removed.
     .hal_backend(backend)
     options(hal.backend = backend)
     changes$backend <- paste("Set to", backend)

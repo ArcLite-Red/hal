@@ -230,3 +230,28 @@ test_that("hal_setup()'s Copilot path verifies Copilot, not the configured backe
   suppressMessages(hal:::.hal_setup_finish(quiet = TRUE))
   expect_identical(asked, "copilot")
 })
+
+test_that("hal_status() says a leftover vscode setting was removed", {
+  local_clean_settings()
+  withr::local_envvar(HAL_BACKEND = "vscode")
+  out <- capture.output(res <- hal_status(), type = "message")
+  expect_true(any(grepl("was removed", out, fixed = TRUE)))
+  expect_match(res$next_step, "HAL_BACKEND", fixed = TRUE)
+})
+
+test_that("hal_configure() rejects an empty or non-string backend", {
+  local_clean_settings()
+  withr::local_envvar(HAL_BACKEND = "vscode")
+  for (b in list("", NA_character_, c("copilot", "claude"), 1)) {
+    err <- expect_error(hal_configure(backend = b, quiet = TRUE),
+                        class = "hal_backend_error")
+    # It names the argument, not the unrelated HAL_BACKEND setting.
+    expect_no_match(conditionMessage(err), "HAL_BACKEND", fixed = TRUE)
+  }
+  expect_null(getOption("hal.backend"))
+})
+
+test_that("the defunct message points to a help call that works", {
+  err <- expect_error(hal_install_bridge(), class = "defunctError")
+  expect_match(conditionMessage(err), 'help("hal-defunct")', fixed = TRUE)
+})

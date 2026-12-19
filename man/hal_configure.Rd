@@ -121,7 +121,9 @@ init (call \code{hal_reset()} to apply immediately).}
 \item{backend}{Character; transport backend: \code{"copilot"} (the default)
 uses the GitHub Copilot CLI in ACP mode; \code{"claude"} uses Anthropic's
 Claude Code CLI via \code{claude -p} with session resume. (The \code{"vscode"}
-backend was removed; see \link{hal-defunct}.) Overrides the \code{HAL_BACKEND} environment variable; see
+backend was removed: Positron no longer bundles GitHub Copilot Chat,
+which supplied its models; use copilot, in Positron too.) Overrides the
+\code{HAL_BACKEND} environment variable; see
 "Defaults from .Renviron". Takes effect on next session init (call
 \code{hal_reset()} to apply immediately).}
 

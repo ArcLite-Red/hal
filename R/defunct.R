@@ -32,7 +32,7 @@ NULL
       "`", fn, "()` was removed with hal's vscode backend: Positron no longer ",
       "bundles GitHub Copilot Chat, which supplied its models. ",
       "Use hal_configure(backend = \"copilot\"); it works in Positron with the ",
-      "same Copilot subscription. See ?hal-defunct."
+      "same Copilot subscription. See help(\"hal-defunct\")."
     )
   )
 }

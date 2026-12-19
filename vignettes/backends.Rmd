@@ -63,7 +63,7 @@ iris |> hal_do("add petal_area = Petal.Length * Petal.Width")
 An earlier vscode backend talked to Positron's `vscode.lm` API through the
 hal-bridge extension. It was removed: Positron 2026.12 stopped bundling
 GitHub Copilot Chat, which supplied its models. Use the copilot backend for
-GitHub Copilot, in Positron too; see `?hal-defunct`.
+GitHub Copilot, in Positron too; see ?`hal-defunct`.
 
 ## Copilot: when to pick it
 

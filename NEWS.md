@@ -36,7 +36,7 @@
   copilot backend, which works in Positron with the same Copilot
   subscription; it is now the default there too. `backend = "vscode"` (or
   `HAL_BACKEND=vscode`) is an error that says so, `hal_install_bridge()`
-  and `hal_bridge_status()` are defunct (see `?hal-defunct`), and hal no
+  and `hal_bridge_status()` are defunct (see ?`hal-defunct`), and hal no
   longer imports curl.
 
 * The claude backend now retries briefly, once, when it cannot delete a

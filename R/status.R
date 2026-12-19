@@ -63,9 +63,16 @@ hal_status <- function() {
       "Set a valid backend: hal_configure(backend = \"copilot\"|\"claude\")"
     }
     detail <- sprintf("invalid backend %s from %s", bad, backend_source)
-    cli::cli_alert_danger(
-      "Backend {.val {bad}} from {backend_source} is not valid: use {.val copilot} or {.val claude}."
-    )
+    if (identical(tolower(bad), "vscode")) {
+      # A setting left over from the removed vscode backend: say why it fails.
+      cli::cli_alert_danger(
+        "Backend {.val vscode} (from {backend_source}) was removed: Positron no longer bundles GitHub Copilot Chat, which supplied its models. Use {.val copilot}; it works in Positron with the same subscription."
+      )
+    } else {
+      cli::cli_alert_danger(
+        "Backend {.val {bad}} from {backend_source} is not valid: use {.val copilot} or {.val claude}."
+      )
+    }
     cli::cli_alert_info("Next step: {.code {next_step}}")
     return(invisible(list(
       backend = NA_character_, backend_source = backend_source,
