@@ -14,5 +14,7 @@ local({
 withr::local_envvar(
   HAL_BACKEND = NA, HAL_MODEL_COPILOT = NA, HAL_MODEL_CLAUDE = NA,
   HAL_MODEL_VSCODE = NA, COPILOT_MODEL = NA,
+  # Token variables the Copilot CLI reads (hal checks them for classic tokens).
+  COPILOT_GITHUB_TOKEN = NA, GH_TOKEN = NA, GITHUB_TOKEN = NA,
   .local_envir = testthat::teardown_env()
 )

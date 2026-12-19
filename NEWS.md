@@ -1,5 +1,12 @@
 # hal (development version)
 
+* `hal_status()` and `hal_setup()` now warn when `COPILOT_GITHUB_TOKEN`,
+  `GH_TOKEN` or `GITHUB_TOKEN` holds a classic GitHub token (`ghp_...`). The
+  Copilot CLI rejects classic tokens, and these variables override
+  `copilot login`, so Copilot failed to sign in with no hint why.
+  `?hal_setup` has a new "Signing in to Copilot" section: an existing
+  `gh auth login` or a token variable also works.
+
 * `credential_action` now also covers text sent with `hal_client()$prompt()`
   on the copilot and claude backends. The scan runs in each backend's
   `prompt()`, so every prompt is checked once, whichever function sent it

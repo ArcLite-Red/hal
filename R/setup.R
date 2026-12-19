@@ -21,6 +21,20 @@
 #'
 #' Pass `backend = "claude"` to check the Claude Code CLI instead.
 #'
+#' @section Signing in to Copilot:
+#' hal never handles your GitHub token; the Copilot CLI signs itself in. It
+#' uses the first of these that is set: the `COPILOT_GITHUB_TOKEN`,
+#' `GH_TOKEN` or `GITHUB_TOKEN` environment variable, then the sign-in saved
+#' by `copilot login`, then your GitHub CLI sign-in (`gh auth login`). So if
+#' you already use `gh`, no separate login is needed.
+#'
+#' The CLI does not accept classic personal access tokens (`ghp_...`), and a
+#' token variable overrides `copilot login`. A classic token kept in one of
+#' those variables (for example in `.Renviron`) therefore breaks Copilot
+#' even after you sign in. `hal_setup()` and [hal_status()] warn about this
+#' and name the variable. `GITHUB_PAT`, the name usethis and gitcreds use,
+#' is not read by the Copilot CLI.
+#'
 #' @param force Logical; re-run setup even if the backend is already ready.
 #' @param quiet Logical; suppress progress messages.
 #' @param backend Optional backend override (`"copilot"`, `"claude"`, or the
@@ -63,6 +77,7 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
       cli::cli_alert_info("Version: {version}")
     }
     cli::cli_alert_info("Run {.code hal_setup(force = TRUE)} to reinstall.")
+    .hal_warn_copilot_token()
     return(invisible(TRUE))
   }
 
@@ -199,6 +214,52 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 
 # -- Setup helpers -------------------------------------------------------------
 
+#' Which token variable makes the Copilot CLI reject its sign-in, if any
+#'
+#' The Copilot CLI reads COPILOT_GITHUB_TOKEN, then GH_TOKEN, then
+#' GITHUB_TOKEN, and the first one set overrides a `copilot login`. It does
+#' not accept classic personal access tokens (`ghp_`), so a classic token
+#' there breaks sign-in with no hint why. Looks only at the prefix; the
+#' token is never printed or sent.
+#' @return The variable's name, or `NULL`.
+#' @keywords internal
+#' @noRd
+.hal_copilot_token_problem <- function() {
+  for (var in c("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")) {
+    value <- Sys.getenv(var, "")
+    if (nzchar(value)) {
+      return(if (startsWith(trimws(value), "ghp_")) var else NULL)
+    }
+  }
+  NULL
+}
+
+#' The fix for .hal_copilot_token_problem(), as a next step
+#' @keywords internal
+#' @noRd
+.hal_copilot_token_fix <- function(var) {
+  sprintf(
+    "Remove the classic token from %s (usethis::edit_r_environ()), or set COPILOT_GITHUB_TOKEN to a fine-grained token, then restart R",
+    var
+  )
+}
+
+#' Warn about a classic token that overrides the Copilot sign-in
+#' @return Invisibly, the variable's name or `NULL`.
+#' @keywords internal
+#' @noRd
+.hal_warn_copilot_token <- function() {
+  var <- .hal_copilot_token_problem()
+  if (!is.null(var)) {
+    cli::cli_alert_warning(
+      "{.envvar {var}} holds a classic GitHub token ({.val ghp_...}). The Copilot CLI rejects classic tokens, and this variable overrides your Copilot sign-in."
+    )
+    fix <- .hal_copilot_token_fix(var)
+    cli::cli_alert_info("Fix: {.code {fix}}")
+  }
+  invisible(var)
+}
+
 #' Check if gh has the copilot extension
 #' @param gh_path Path to the gh binary.
 #' @return Logical.
@@ -247,8 +308,10 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
     cli::cli_bullets(c(
       "i" = "This opens a browser for GitHub device flow authentication.",
       "i" = "You need a GitHub Copilot subscription (Free tier works).",
-      "i" = "After login, credentials are cached automatically."
+      "i" = "After login, credentials are cached automatically.",
+      "i" = "Already signed in with {.code gh auth login}? The Copilot CLI uses that too; see {.code ?hal_setup}."
     ))
+    .hal_warn_copilot_token()
   }
 
   # Offer to run login interactively

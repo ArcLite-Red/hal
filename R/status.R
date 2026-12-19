@@ -90,6 +90,15 @@ hal_status <- function() {
     cli::cli_alert_danger(probe$detail)
   }
 
+  # A classic token in a variable the Copilot CLI reads overrides its
+  # sign-in and is rejected (see "Signing in to Copilot" in ?hal_setup).
+  token_var <- if (identical(backend, "copilot")) .hal_copilot_token_problem()
+  if (!is.null(token_var)) {
+    cli::cli_alert_danger(
+      "{.envvar {token_var}} holds a classic GitHub token ({.val ghp_...}), which the Copilot CLI rejects; it overrides your Copilot sign-in."
+    )
+  }
+
   # ---- Session state ----------------------------------------------------------
   session <- tryCatch(.hal_get_session(), error = function(e) NULL)
   session_active <- !is.null(session) && !is.null(session$chat)
@@ -113,7 +122,11 @@ hal_status <- function() {
   skills <- .hal_status_skills()
 
   # ---- Verdict ----------------------------------------------------------------
-  next_step <- if (isTRUE(probe$ok)) NULL else probe$next_step
+  next_step <- if (!isTRUE(probe$ok)) {
+    probe$next_step
+  } else if (!is.null(token_var)) {
+    .hal_copilot_token_fix(token_var)
+  }
   if (is.null(next_step)) {
     cli::cli_alert_success("Ready. Try: {.code hal(\"Hello!\")}")
   } else {
