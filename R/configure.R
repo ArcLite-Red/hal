@@ -50,8 +50,7 @@
 #'   never affects retries or values.
 #' @param plot_vision Logical; when TRUE (default), plots drawn by `eval_r`
 #'   are captured as PNG and returned to the model as images so it can see
-#'   and iterate on them (vscode backend with hal-bridge >= 0.1.4, and
-#'   claude backend). The copilot backend is always text-only regardless of
+#'   and iterate on them (claude backend). The copilot backend is always text-only regardless of
 #'   this setting (its CLI's image forwarding is unverified). Notes: plots
 #'   written to file devices the code opens itself (`png()`, `pdf()`) are
 #'   not echoed; one image per eval (the final page); worst-case eval_r
@@ -61,12 +60,12 @@
 #'   `"auto-deny"` blocks every tool call; `"ask"` asks in the console
 #'   whenever the backend requests permission, and denies when the session
 #'   is not interactive. Which calls request permission depends on the
-#'   backend: on vscode, every tool call; on copilot, the calls the Copilot
+#'   backend: on copilot, the calls the Copilot
 #'   CLI asks about; on claude, Claude Code's own tools (hal's own tools,
 #'   such as `eval_r`, are pre-approved), plus tools from your own Claude
 #'   Code MCP servers outside a `hal()` session, where hal does not hide
 #'   them unless you register tools of your own. A function
-#'   receives `list(backend, tool_name, input)` on vscode and claude and
+#'   receives `list(backend, tool_name, input)` on claude and
 #'   returns a string containing `"allow"` or `"deny"`; on copilot it
 #'   receives the raw ACP request `params` (`options`, `toolCall`; there is
 #'   no `backend` field) and returns an ACP option id. A function that
@@ -83,11 +82,8 @@
 #'   init (call `hal_reset()` to apply immediately).
 #' @param backend Character; transport backend: `"copilot"` (the default)
 #'   uses the GitHub Copilot CLI in ACP mode; `"claude"` uses Anthropic's
-#'   Claude Code CLI via `claude -p` with session resume; `"vscode"`
-#'   (**deprecated**: Positron 2026.12 removed the bundled Copilot Chat, so
-#'   `vscode.lm` has no Copilot models) talks to the hal-bridge extension.
-#'   Using vscode warns once per session; it will be removed in a future
-#'   release. Overrides the `HAL_BACKEND` environment variable; see
+#'   Claude Code CLI via `claude -p` with session resume. (The `"vscode"`
+#'   backend was removed; see [hal-defunct].) Overrides the `HAL_BACKEND` environment variable; see
 #'   "Defaults from .Renviron". Takes effect on next session init (call
 #'   `hal_reset()` to apply immediately).
 #' @param quiet Logical; suppress confirmation messages (default: FALSE).
@@ -105,9 +101,8 @@
 #' HAL_MODEL_COPILOT=gpt-5.2
 #' ```
 #'
-#' * `HAL_BACKEND`: `copilot` or `claude` (`vscode` still works but is
-#'   deprecated).
-#' * `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE`, `HAL_MODEL_VSCODE`: the default
+#' * `HAL_BACKEND`: `copilot` or `claude`.
+#' * `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE`: the default
 #'   model for that backend only, so switching backends picks up the matching
 #'   model. `COPILOT_MODEL` is still read for copilot when
 #'   `HAL_MODEL_COPILOT` is unset.
@@ -141,10 +136,9 @@
 #'   not blocked.
 #' - **`credential_action` checks only what passes through hal.** It scans
 #'   prompts sent by `hal()`, `hal_ask()`, `hal_do()`, `hal_excel()`,
-#'   `HalChat$chat()` and `hal_client()$prompt()` (not on the deprecated
-#'   vscode backend), and `eval_r` output, against a fixed set of key formats
-#'   and the values of common secret environment variables. It misses secrets
-#'   in other formats, the output of
+#'   `HalChat$chat()` and `hal_client()$prompt()`, and `eval_r` output,
+#'   against a fixed set of key formats and the values of common secret
+#'   environment variables. It misses secrets in other formats, the output of
 #'   tools you register (`hal_register_tool()` and the like), the images
 #'   `eval_r` returns, and whatever the CLI's built-in tools read and send.
 #' - **`eval_timeout` can be exceeded.** It uses [setTimeLimit()], which R
@@ -186,10 +180,8 @@ hal_configure <- function(
   changes <- list()
 
   if (!is.null(backend)) {
-    valid <- c("vscode", "copilot", "claude")
-    if (!backend %in% valid) {
-      cli::cli_abort("{.arg backend} must be one of: {.val {valid}}")
-    }
+    # .hal_backend() validates, and explains that "vscode" was removed.
+    .hal_backend(backend)
     options(hal.backend = backend)
     changes$backend <- paste("Set to", backend)
   }

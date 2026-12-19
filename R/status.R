@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Consolidates what a user would otherwise piece together from
-# hal_available(), hal_bridge_status(), hal_config(), and hal(inspect = TRUE)
+# hal_available(), hal_config(), and hal(inspect = TRUE)
 # into a single traffic-light report that always ends with a concrete next
 # step. This is the function to reach for when "hal doesn't work".
 
@@ -35,7 +35,7 @@
 #'   check itself failed. It never affects `next_step`; see
 #'   [hal_install_skills()].
 #'
-#' @seealso [hal_setup()], [hal_available()], [hal_bridge_status()],
+#' @seealso [hal_setup()], [hal_available()], [hal_models()],
 #'   [hal_config()]
 #'
 #' @family setup functions
@@ -76,15 +76,8 @@ hal_status <- function() {
     )))
   }
 
-  if (identical(backend, "vscode")) {
-    cli::cli_alert_warning(
-      "The {.val vscode} backend is deprecated (Positron 2026.12 removed Copilot Chat). Switch with {.code hal_configure(backend = \"copilot\")}."
-    )
-  }
-
   # ---- Transport check per backend -------------------------------------------
   probe <- switch(backend,
-    vscode  = .hal_status_vscode(),
     claude  = .hal_status_cli("claude"),
     copilot = .hal_status_cli("copilot")
   )
@@ -181,71 +174,6 @@ hal_status <- function() {
 # ------------------------------------------------------------------------------
 # Per-backend probes: each returns list(ok, detail, next_step)
 # ------------------------------------------------------------------------------
-
-#' Probe the vscode backend (hal-bridge over localhost HTTP)
-#' @keywords internal
-#' @noRd
-.hal_status_vscode <- function() {
-  if (!.is_positron()) {
-    return(list(
-      ok = FALSE,
-      detail = "Backend is 'vscode' but this R session is not inside Positron.",
-      next_step = "hal_configure(backend = \"copilot\")  # or run this session in Positron"
-    ))
-  }
-
-  pf <- .hal_bridge_port_file()
-  if (!file.exists(pf)) {
-    return(list(
-      ok = FALSE,
-      detail = "hal-bridge extension is not running (no port file).",
-      next_step = "hal_configure(backend = \"copilot\")  # vscode is deprecated"
-    ))
-  }
-
-  info <- tryCatch(jsonlite::read_json(pf), error = function(e) NULL)
-  if (is.null(info$port)) {
-    return(list(
-      ok = FALSE,
-      detail = "Bridge port file is malformed.",
-      next_step = "hal_configure(backend = \"copilot\")  # vscode is deprecated"
-    ))
-  }
-
-  ver <- tryCatch(
-    jsonlite::fromJSON(
-      sprintf("http://127.0.0.1:%d/version", info$port),
-      simplifyVector = TRUE
-    )$version,
-    error = function(e) NULL
-  )
-  if (is.null(ver)) {
-    return(list(
-      ok = FALSE,
-      detail = sprintf(
-        "Bridge port file exists but nothing is answering on port %d.", info$port
-      ),
-      next_step = "Fully quit and reopen Positron (the bridge restarts on a cold start)"
-    ))
-  }
-
-  if (!identical(ver, BRIDGE_VERSION)) {
-    return(list(
-      ok = TRUE,
-      detail = sprintf(
-        "hal-bridge %s responding on port %d (hal expects %s -- consider updating).",
-        ver, info$port, BRIDGE_VERSION
-      ),
-      next_step = NULL
-    ))
-  }
-
-  list(
-    ok = TRUE,
-    detail = sprintf("hal-bridge %s responding on port %d.", ver, info$port),
-    next_step = NULL
-  )
-}
 
 #' Probe a CLI backend (copilot or claude)
 #' @keywords internal

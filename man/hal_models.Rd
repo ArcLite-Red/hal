@@ -35,10 +35,6 @@ model metadata.
 Anthropic resolves to the latest model of each tier -- the Claude CLI
 exposes no live model list. Pass a concrete id (e.g. \code{"claude-opus-5"})
 to \verb{model=} if you need to pin a version.
-\item \strong{vscode} (deprecated, warns once per session): queries the hal-bridge
-\verb{/models} endpoint, which returns whatever models \code{vscode.lm} exposes.
-Positron 2026.12 removed the bundled Copilot Chat, so this is often
-empty; use the copilot backend instead.
 }
 }
 \examples{
@@ -52,8 +48,6 @@ subset(hal_models(), provider == "anthropic")
 
 Other setup functions:
 \code{\link[=hal_available]{hal_available()}},
-\code{\link[=hal_bridge_status]{hal_bridge_status()}},
-\code{\link[=hal_install_bridge]{hal_install_bridge()}},
 \code{\link[=hal_install_skills]{hal_install_skills()}},
 \code{\link[=hal_model_info]{hal_model_info()}},
 \code{\link[=hal_setup]{hal_setup()}},

@@ -124,26 +124,22 @@ find_hal_cli <- function(cli_path = NULL) {
 #' Check whether the active backend's transport is ready
 #'
 #' Dispatches by backend:
-#' - `vscode` (deprecated): bridge port file exists and `/version`
-#'   responds.
 #' - `copilot`: Copilot CLI binary found and `--version` succeeds.
 #' - `claude`: Claude CLI binary found and `--version` succeeds.
 #'
 #' Honors the `hal.backend` option / explicit argument so callers can probe
 #' a specific backend without switching the session default.
 #'
-#' @param backend Optional backend id (`"copilot"`, `"claude"`, or the
-#'   deprecated `"vscode"`).
+#' @param backend Optional backend id (`"copilot"` or `"claude"`).
 #'   If `NULL`, uses the resolved default for this session.
 #' @return `TRUE` if the backend's transport is reachable, `FALSE` otherwise.
 #'
-#' @seealso [HalChat], [hal_models()], [hal_bridge_status()] for richer
-#'   vscode-backend diagnostics.
+#' @seealso [HalChat], [hal_models()], [hal_status()] for a fuller
+#'   diagnosis.
 #'
 #' @examples
 #' hal_available()
 #' \dontrun{
-#' hal_available(backend = "vscode")
 #' hal_available(backend = "claude")
 #' }
 #'
@@ -152,22 +148,6 @@ find_hal_cli <- function(cli_path = NULL) {
 hal_available <- function(backend = NULL) {
   b <- tryCatch(.hal_backend(backend), error = function(e) NULL)
   if (is.null(b)) return(FALSE)
-
-  if (identical(b, "vscode")) {
-    pf <- .hal_bridge_port_file()
-    if (!file.exists(pf)) return(FALSE)
-    info <- tryCatch(jsonlite::read_json(pf), error = function(e) NULL)
-    if (is.null(info$port)) return(FALSE)
-    ok <- tryCatch(
-      {
-        url <- sprintf("http://127.0.0.1:%d/version", info$port)
-        ver <- jsonlite::fromJSON(url, simplifyVector = TRUE)$version
-        !is.null(ver) && nzchar(ver)
-      },
-      error = function(e) FALSE
-    )
-    return(isTRUE(ok))
-  }
 
   if (identical(b, "claude")) {
     return(tryCatch({

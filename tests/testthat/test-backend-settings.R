@@ -6,7 +6,7 @@ local_clean_settings <- function(env = parent.frame()) {
   withr::local_options(hal.backend = NULL, hal.default_model = NULL, .local_envir = env)
   withr::local_envvar(
     HAL_BACKEND = NA, HAL_MODEL_COPILOT = NA, HAL_MODEL_CLAUDE = NA,
-    HAL_MODEL_VSCODE = NA, COPILOT_MODEL = NA, POSITRON_VERSION = NA,
+    COPILOT_MODEL = NA, POSITRON_VERSION = NA,
     .local_envir = env
   )
 }
@@ -20,8 +20,8 @@ test_that("backend: option wins over HAL_BACKEND, which wins over auto", {
   expect_identical(hal:::.hal_backend(), "claude")
   expect_identical(hal:::.hal_backend_setting()$source, "HAL_BACKEND environment variable")
 
-  withr::local_options(hal.backend = "vscode")
-  expect_identical(hal:::.hal_backend(), "vscode")
+  withr::local_options(hal.backend = "copilot")
+  expect_identical(hal:::.hal_backend(), "copilot")
   expect_identical(hal:::.hal_backend_setting()$source, "hal.backend option")
 
   # An explicit argument still wins over everything.
@@ -126,11 +126,9 @@ test_that("each backend reads only its own model variable", {
   # Regression: hal() sessions applied COPILOT_MODEL on every backend, so a
   # Copilot model id reached the claude CLI.
   local_clean_settings()
-  withr::local_envvar(COPILOT_MODEL = "gpt-5.2", HAL_MODEL_COPILOT = "gpt-5.2",
-                      HAL_MODEL_VSCODE = "vs-model")
+  withr::local_envvar(COPILOT_MODEL = "gpt-5.2", HAL_MODEL_COPILOT = "gpt-5.2")
   expect_identical(hal:::.hal_model_setting("claude")$value,
                    hal:::.hal_default_model("claude"))
-  expect_identical(hal:::.hal_model_setting("vscode")$value, "vs-model")
 
   withr::local_envvar(HAL_MODEL_CLAUDE = "opus")
   expect_identical(hal:::.hal_model_setting("claude")$value, "opus")
@@ -181,54 +179,49 @@ test_that("hal_status() reports the model's source when no session is active", {
 })
 
 # ------------------------------------------------------------------------------
-# vscode deprecation
+# The removed vscode backend
 # ------------------------------------------------------------------------------
 
-local_vscode_warning_unshown <- function(env = parent.frame()) {
-  dep <- hal:::.hal_deprecation_env
-  old <- dep$vscode
-  dep$vscode <- NULL
-  withr::defer(dep$vscode <- old, envir = env)
-}
-
-test_that("using the vscode backend warns that it is deprecated, once per session", {
-  local_vscode_warning_unshown()
-  # The warning lives in the client's constructor, so every path that builds
-  # a vscode client (the factory, hal_chat(), a client passed to
-  # hal_models()) gets it. Constructing one starts nothing.
-  expect_warning(hal:::.hal_make_client("vscode", quiet = TRUE),
-                 class = "hal_deprecated_warning")
-  expect_no_warning(hal:::.hal_make_client("vscode", quiet = TRUE))
-
-  local_vscode_warning_unshown()
-  td <- withr::local_tempdir()
-  withr::local_envvar(.bridge_env(td))
-  expect_warning(suppressMessages(hal_bridge_status()),
-                 class = "hal_deprecated_warning")
-})
-
-test_that("resolving or reporting the vscode backend does not warn", {
-  # hal_status() and hal_config() name the backend; only using it warns.
+test_that("the vscode backend is rejected with a pointer to copilot", {
   local_clean_settings()
-  local_vscode_warning_unshown()
-  withr::local_options(hal.backend = "vscode")
-  expect_no_warning(hal:::.hal_backend())
-  expect_no_warning(hal_config())
-  withr::local_envvar(POSITRON_VERSION = NA)   # probe stops at "not in Positron"
-  expect_no_warning(suppressMessages(hal_status()))
+  err <- expect_error(hal:::.hal_backend("vscode"), class = "hal_backend_error")
+  expect_match(conditionMessage(err), "removed", fixed = TRUE)
+  expect_match(conditionMessage(err), "copilot", fixed = TRUE)
+
+  # From .Renviron too, naming where it came from.
+  withr::local_envvar(HAL_BACKEND = "vscode")
+  err <- expect_error(hal:::.hal_backend(), class = "hal_backend_error")
+  expect_identical(err$source, "HAL_BACKEND environment variable")
 })
 
-test_that("other backends never get the vscode deprecation warning", {
-  local_vscode_warning_unshown()
-  local_mocked_bindings(HalClientClaude = list(new = function(...) "client"))
-  expect_no_warning(hal:::.hal_make_client("claude", quiet = TRUE))
+test_that("hal_configure(backend = \"vscode\") explains the removal", {
+  local_clean_settings()
+  expect_error(hal_configure(backend = "vscode", quiet = TRUE),
+               class = "hal_backend_error")
+  expect_null(getOption("hal.backend"))
+})
+
+test_that("hal_status() reports a vscode setting as invalid, without erroring", {
+  local_clean_settings()
+  withr::local_options(hal.backend = "vscode")
+  res <- suppressMessages(hal_status())
+  expect_true(is.na(res$backend))
+  expect_false(res$available)
+  expect_match(res$next_step, "copilot", fixed = TRUE)
+})
+
+test_that("the old bridge functions are defunct, with a pointer to copilot", {
+  for (fn in list(hal_install_bridge, hal_bridge_status)) {
+    err <- expect_error(fn(), class = "defunctError")
+    expect_match(conditionMessage(err), "copilot", fixed = TRUE)
+  }
 })
 
 test_that("hal_setup()'s Copilot path verifies Copilot, not the configured backend", {
   # Regression: it called hal_available() with no backend, so a user with
-  # HAL_BACKEND=vscode had a working Copilot install reported as failed.
+  # HAL_BACKEND=claude had a working Copilot install reported as failed.
   local_clean_settings()
-  withr::local_options(hal.backend = "vscode")
+  withr::local_options(hal.backend = "claude")
   asked <- NULL
   local_mocked_bindings(hal_available = function(backend = NULL) {
     asked <<- backend

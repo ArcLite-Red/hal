@@ -15,7 +15,6 @@ body:
     attributes:
       label: Backend
       options:
-        - vscode (Positron / hal-bridge)
         - copilot (GitHub Copilot CLI)
         - claude (Claude Code CLI)
         - Not sure

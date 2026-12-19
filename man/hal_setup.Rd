@@ -11,9 +11,9 @@ hal_setup(force = FALSE, quiet = FALSE, backend = NULL)
 
 \item{quiet}{Logical; suppress progress messages.}
 
-\item{backend}{Optional backend override (\code{"copilot"}, \code{"claude"}, or the
-deprecated \code{"vscode"}). When \code{NULL}, uses the configured backend
-(\code{copilot} unless set; see \code{\link[=hal_configure]{hal_configure()}}).}
+\item{backend}{Optional backend override (\code{"copilot"} or \code{"claude"}).
+When \code{NULL}, uses the configured backend (\code{copilot} unless set; see
+\code{\link[=hal_configure]{hal_configure()}}).}
 }
 \value{
 Invisibly \code{TRUE} if the backend transport is available after
@@ -31,10 +31,6 @@ installs the GitHub Copilot CLI (\verb{gh copilot} extension preferred, npm
 and one-time sign-in. hal does not install this one for you: Claude
 Code's sign-in is an interactive browser flow, and installing it via
 npm yields a shim whose output is unreliable when driven from R.
-\item \strong{vscode} (deprecated): installs the hal-bridge extension in
-Positron. Positron 2026.12 removed the bundled Copilot Chat, so this
-backend has no Copilot models there; it warns once per session and will
-be removed in a future release.
 }
 
 Pass \code{backend = "claude"} to check the Claude Code CLI instead.
@@ -65,13 +61,10 @@ hal_setup(backend = "claude")        # check the Claude Code CLI
 }
 }
 \seealso{
-\code{\link[=hal_available]{hal_available()}}, \code{\link[=hal_install_bridge]{hal_install_bridge()}},
-\code{\link[=hal_bridge_status]{hal_bridge_status()}}, \code{\link[=hal_models]{hal_models()}}
+\code{\link[=hal_available]{hal_available()}}, \code{\link[=hal_status]{hal_status()}}, \code{\link[=hal_models]{hal_models()}}
 
 Other setup functions:
 \code{\link[=hal_available]{hal_available()}},
-\code{\link[=hal_bridge_status]{hal_bridge_status()}},
-\code{\link[=hal_install_bridge]{hal_install_bridge()}},
 \code{\link[=hal_install_skills]{hal_install_skills()}},
 \code{\link[=hal_model_info]{hal_model_info()}},
 \code{\link[=hal_models]{hal_models()}},

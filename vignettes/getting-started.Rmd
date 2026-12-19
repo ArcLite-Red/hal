@@ -40,8 +40,8 @@ hal_status()  # traffic-light report; tells you the next step if
 ```
 
 hal uses the GitHub Copilot CLI by default, in every IDE including
-Positron. (The older vscode backend, which went through Positron's
-Copilot sign-in, is deprecated: Positron 2026.12 removed the bundled
+Positron. (An older vscode backend, which went through Positron's
+Copilot sign-in, was removed after Positron 2026.12 stopped bundling
 Copilot Chat.) Whenever something doesn't work, start with
 `hal_status()`.
 

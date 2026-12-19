@@ -43,7 +43,9 @@ test_that("hal_help covers all exported hal_* functions", {
   # Allowlist intentional omissions -- keep in sync with `omit` in
   # data-raw/build_help.R. R6 class generators + low-level wrappers are
   # exported for `::` access but the functional API is what users call.
-  omit <- c("hal_client", "hal_chat", "HalClient", "HalChat")
+  # Defunct stubs (hal-defunct) only stop with an error; nothing to look up.
+  omit <- c("hal_client", "hal_chat", "HalClient", "HalChat",
+            "hal_install_bridge", "hal_bridge_status")
 
   missing_topics <- setdiff(exported, c(covered, omit))
   expect_identical(

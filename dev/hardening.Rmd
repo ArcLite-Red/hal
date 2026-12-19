@@ -108,17 +108,11 @@ under an OS-level resource limit.
 - The MCP subprocess runs with `--vanilla`, so it won't auto-source your
   `.Renviron`/`.Rprofile`.
 
-# 5. The vscode bridge
+# 5. The vscode bridge (removed)
 
-The bridge is loopback-only with a per-launch bearer token in a `0600` port
-file (see the trust model, §5). Operational hygiene:
-
-- The token rotates on every Positron reload; if you suspect exposure, **reload
-  Positron** to mint a fresh one and rewrite the port file.
-- `hal_bridge_status()` reports whether it's running and the version.
-- The port file lives in `%LOCALAPPDATA%\hal-bridge\port.json` /
-  `$XDG_RUNTIME_DIR/hal-bridge/port.json` — keep that dir owner-only (it is by
-  default).
+The vscode backend and its hal-bridge extension were removed, so there is no
+localhost bridge, port file or token to look after. If you installed the
+hal-bridge extension in Positron, you can uninstall it there.
 
 # 6. Running against untrusted inputs
 

@@ -24,8 +24,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 hal is an R package that lets a user drive an **already-installed** AI coding
 assistant from the R console. It is a client, not a service.
 
-hal itself opens **no remote network connections**. The only socket R opens is
-to `127.0.0.1` (the local Positron bridge, vscode backend only). All traffic to
+hal itself opens **no network connections**. All traffic to
 a model provider is made by the vendor's own CLI — GitHub Copilot CLI or
 Anthropic Claude Code — running as a local subprocess under the user's own
 existing sign-in.
@@ -51,7 +50,6 @@ A user selects one backend per session.
 
 | Backend | Transport from R | Who makes the remote call | Destination | Authentication |
 |---|---|---|---|---|
-| `vscode` | HTTP to `127.0.0.1:<port>` | Positron / VS Code (`vscode.lm`) | The model behind the user's Positron Copilot sign-in | The user's existing IDE sign-in |
 | `copilot` | stdio to a local subprocess | GitHub Copilot CLI | GitHub Copilot API | The user's existing Copilot sign-in |
 | `claude` | stdio to a local subprocess | Anthropic Claude Code CLI | Anthropic API | The user's existing Claude subscription sign-in |
 
@@ -69,7 +67,7 @@ Sent to the selected provider as part of a request:
 | Conversation history for the session | Multi-turn (`hal()`) | — |
 | A description of R objects in the calling environment — names, classes, dimensions, column names/types | When `use_env = TRUE`, or when auto-detection judges the prompt to reference them | Auto-detect |
 | **Results of `eval_r`** — output of R code the model asked to run, which may contain actual data values | When the model calls `eval_r` | Tool enabled |
-| **Plot images** (PNG) rendered by `eval_r` | vscode and claude backends | `plot_vision = TRUE` |
+| **Plot images** (PNG) rendered by `eval_r` | claude backend | `plot_vision = TRUE` |
 | Contents of `hal.md`, if present in the working directory | First turn of a session | Read if present |
 | Custom tool results | When the user has registered tools and the model calls them | Opt-in |
 
@@ -92,13 +90,12 @@ what the CLI may send. Review the vendor's documentation for that.
 # 6. Credentials
 
 hal stores, reads, and transmits **no** API keys or tokens for any model
-provider. Authentication is entirely delegated to the vendor CLI or IDE, which
-manages its own credential storage outside hal.
-
-The single secret hal handles is a **local** bearer token for the Positron
-bridge (vscode backend). It is generated per bridge launch, read from a
-per-user application-data file, sent only to `127.0.0.1`, and is never logged
-or printed.
+provider. Authentication is entirely delegated to the vendor CLI, which
+manages its own credential storage outside hal. hal handles no secrets: it
+only checks whether the token variables the Copilot CLI reads
+(`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`) start with the classic
+`ghp_` prefix, to warn that the CLI will reject them; the value is never
+printed, logged or sent.
 
 A built-in **credential scanner** inspects outbound prompt text for recognised
 secret formats (GitHub PATs, OpenAI/Anthropic keys, AWS keys, Google API keys,
@@ -123,17 +120,14 @@ logged, written to disk, or used to authenticate anything. The watch-list is
 |---|---|---|
 | `tempdir()` | IPC request/response JSON, generated MCP server script, tool definitions | While a session with tools is active; removed on `hal_reset()` or session end |
 | `hal.md` in the working directory | Project memory, created with a short header the user may edit or delete | Created only in **interactive** sessions, and announced when created |
-| Per-user app-data dir | hal-bridge port and token discovery file | Written by the bridge extension, not by hal |
 
 hal writes nothing to system directories, nothing outside these paths, and
 nothing at package install or load time.
 
 # 8. Network surface
 
-- **Outbound from R:** `http://127.0.0.1:<port>` only, vscode backend only.
-  The host is hardcoded; it is not user- or model-controllable.
-- **Inbound:** none. hal opens no listening socket. (The bridge extension, a
-  separate component, binds a localhost-only port with token auth.)
+- **Outbound from R:** none.
+- **Inbound:** none. hal opens no listening socket.
 - **Subprocesses:** the vendor CLI, plus an R subprocess hosting the MCP tool
   server for the copilot and claude backends.
 
@@ -172,15 +166,16 @@ A reviewer can confirm the central claims directly, without reading the whole
 source. From the package root:
 
 ```sh
-# Every URL constructed in R. Expect 127.0.0.1 only; the rest are doc links.
+# Every URL in R. Expect doc links and regex patterns only.
 grep -rnoE 'https?://[^ "]+' R/
 
-# Every network call site. Expect curl:: in bridge.R and client-vscode.R only.
-grep -rn 'curl::' R/
+# Every network call site. Expect only the eval_r denylist in governance.R,
+# which names these functions in order to block them.
+grep -rnE 'curl::|httr|download\.file|url\(' R/
 
-# Credential env-var handling. Expect hits in governance.R ONLY -- that is the
-# scanner watch-list described in section 6. Any hit elsewhere would warrant
-# scrutiny.
+# Credential env-var handling. Expect hits in governance.R (the scanner
+# watch-list described in section 6) and setup.R (the Copilot token-prefix
+# check and its docs). Any hit elsewhere would warrant scrutiny.
 grep -rnE 'ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_PAT' R/
 
 # Confirm those names are only ever read for comparison, never sent. Expect

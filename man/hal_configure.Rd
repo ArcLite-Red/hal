@@ -83,8 +83,7 @@ never affects retries or values.}
 
 \item{plot_vision}{Logical; when TRUE (default), plots drawn by \code{eval_r}
 are captured as PNG and returned to the model as images so it can see
-and iterate on them (vscode backend with hal-bridge >= 0.1.4, and
-claude backend). The copilot backend is always text-only regardless of
+and iterate on them (claude backend). The copilot backend is always text-only regardless of
 this setting (its CLI's image forwarding is unverified). Notes: plots
 written to file devices the code opens itself (\code{png()}, \code{pdf()}) are
 not echoed; one image per eval (the final page); worst-case eval_r
@@ -95,12 +94,12 @@ permission requests. \code{"auto-allow"} (default) auto-approves;
 \code{"auto-deny"} blocks every tool call; \code{"ask"} asks in the console
 whenever the backend requests permission, and denies when the session
 is not interactive. Which calls request permission depends on the
-backend: on vscode, every tool call; on copilot, the calls the Copilot
+backend: on copilot, the calls the Copilot
 CLI asks about; on claude, Claude Code's own tools (hal's own tools,
 such as \code{eval_r}, are pre-approved), plus tools from your own Claude
 Code MCP servers outside a \code{hal()} session, where hal does not hide
 them unless you register tools of your own. A function
-receives \code{list(backend, tool_name, input)} on vscode and claude and
+receives \code{list(backend, tool_name, input)} on claude and
 returns a string containing \code{"allow"} or \code{"deny"}; on copilot it
 receives the raw ACP request \code{params} (\code{options}, \code{toolCall}; there is
 no \code{backend} field) and returns an ACP option id. A function that
@@ -121,11 +120,8 @@ init (call \code{hal_reset()} to apply immediately).}
 
 \item{backend}{Character; transport backend: \code{"copilot"} (the default)
 uses the GitHub Copilot CLI in ACP mode; \code{"claude"} uses Anthropic's
-Claude Code CLI via \code{claude -p} with session resume; \code{"vscode"}
-(\strong{deprecated}: Positron 2026.12 removed the bundled Copilot Chat, so
-\code{vscode.lm} has no Copilot models) talks to the hal-bridge extension.
-Using vscode warns once per session; it will be removed in a future
-release. Overrides the \code{HAL_BACKEND} environment variable; see
+Claude Code CLI via \code{claude -p} with session resume. (The \code{"vscode"}
+backend was removed; see \link{hal-defunct}.) Overrides the \code{HAL_BACKEND} environment variable; see
 "Defaults from .Renviron". Takes effect on next session init (call
 \code{hal_reset()} to apply immediately).}
 
@@ -149,9 +145,8 @@ HAL_MODEL_CLAUDE=opus
 HAL_MODEL_COPILOT=gpt-5.2
 }\if{html}{\out{</div>}}
 \itemize{
-\item \code{HAL_BACKEND}: \code{copilot} or \code{claude} (\code{vscode} still works but is
-deprecated).
-\item \code{HAL_MODEL_COPILOT}, \code{HAL_MODEL_CLAUDE}, \code{HAL_MODEL_VSCODE}: the default
+\item \code{HAL_BACKEND}: \code{copilot} or \code{claude}.
+\item \code{HAL_MODEL_COPILOT}, \code{HAL_MODEL_CLAUDE}: the default
 model for that backend only, so switching backends picks up the matching
 model. \code{COPILOT_MODEL} is still read for copilot when
 \code{HAL_MODEL_COPILOT} is unset.
@@ -189,10 +184,9 @@ when a denied name is written as the function being called (\code{system()},
 not blocked.
 \item \strong{\code{credential_action} checks only what passes through hal.} It scans
 prompts sent by \code{hal()}, \code{hal_ask()}, \code{hal_do()}, \code{hal_excel()},
-\code{HalChat$chat()} and \code{hal_client()$prompt()} (not on the deprecated
-vscode backend), and \code{eval_r} output, against a fixed set of key formats
-and the values of common secret environment variables. It misses secrets
-in other formats, the output of
+\code{HalChat$chat()} and \code{hal_client()$prompt()}, and \code{eval_r} output,
+against a fixed set of key formats and the values of common secret
+environment variables. It misses secrets in other formats, the output of
 tools you register (\code{hal_register_tool()} and the like), the images
 \code{eval_r} returns, and whatever the CLI's built-in tools read and send.
 \item \strong{\code{eval_timeout} can be exceeded.} It uses \code{\link[=setTimeLimit]{setTimeLimit()}}, which R

@@ -14,11 +14,6 @@
 #'   Code's sign-in is an interactive browser flow, and installing it via
 #'   npm yields a shim whose output is unreliable when driven from R.
 #'
-#' - **vscode** (deprecated): installs the hal-bridge extension in
-#'   Positron. Positron 2026.12 removed the bundled Copilot Chat, so this
-#'   backend has no Copilot models there; it warns once per session and will
-#'   be removed in a future release.
-#'
 #' Pass `backend = "claude"` to check the Claude Code CLI instead.
 #'
 #' @section Signing in to Copilot:
@@ -39,15 +34,14 @@
 #'
 #' @param force Logical; re-run setup even if the backend is already ready.
 #' @param quiet Logical; suppress progress messages.
-#' @param backend Optional backend override (`"copilot"`, `"claude"`, or the
-#'   deprecated `"vscode"`). When `NULL`, uses the configured backend
-#'   (`copilot` unless set; see [hal_configure()]).
+#' @param backend Optional backend override (`"copilot"` or `"claude"`).
+#'   When `NULL`, uses the configured backend (`copilot` unless set; see
+#'   [hal_configure()]).
 #'
 #' @return Invisibly `TRUE` if the backend transport is available after
 #'   setup, `FALSE` otherwise.
 #'
-#' @seealso [hal_available()], [hal_install_bridge()],
-#'   [hal_bridge_status()], [hal_models()]
+#' @seealso [hal_available()], [hal_status()], [hal_models()]
 #'
 #' @family setup functions
 #' @export
@@ -61,11 +55,6 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
 
   # Resolve which backend we're setting up; honors an explicit override.
   b <- .hal_backend(backend)
-
-  if (identical(b, "vscode")) {
-    .hal_warn_vscode_deprecated()
-    return(.hal_setup_positron(force = force, quiet = quiet))
-  }
 
   if (identical(b, "claude")) {
     return(.hal_setup_claude(force = force, quiet = quiet))
@@ -458,82 +447,6 @@ hal_setup <- function(force = FALSE, quiet = FALSE, backend = NULL) {
   invisible(NULL)
 }
 
-
-# ==============================================================================
-# Positron branch -- vscode backend setup
-# ==============================================================================
-
-#' Positron-specific setup: install the bundled hal-bridge extension.
-#'
-#' The VSIX ships inside hal at inst/extdata/ -- there is no download and
-#' no GitHub CLI involvement. The only external requirement is a Copilot
-#' sign-in inside Positron itself, which `vscode.lm` uses for model access;
-#' hal cannot verify that from R, so we surface it as a reminder rather
-#' than a gate.
-#'
-#' Steps:
-#' 1. Verify Positron context (already done by caller).
-#' 2. Install / verify the hal-bridge extension from the bundled VSIX.
-#' 3. Remind about the cold restart + Copilot sign-in.
-#'
-#' @keywords internal
-#' @noRd
-.hal_setup_positron <- function(force = FALSE, quiet = FALSE) {
-  cli::cli_h1("hal setup (Positron)")
-  if (!quiet) {
-    cli::cli_alert_warning(c(
-      "The vscode backend is deprecated: Positron 2026.12 removed Copilot Chat, so {.code vscode.lm} may have no Copilot models.",
-      " " = "For GitHub Copilot, use {.code hal_setup(backend = \"copilot\")} instead."
-    ))
-  }
-
-  # Fast path: bridge already installed and reachable?
-  if (!force && hal_available(backend = "vscode")) {
-    if (!quiet) cli::cli_alert_success("hal-bridge is installed and running.")
-    hal_bridge_status()
-    if (!quiet) {
-      cli::cli_alert_info(
-        "To switch to Copilot: {.code hal_configure(backend = \"copilot\")}"
-      )
-    }
-    return(invisible(TRUE))
-  }
-
-  # Offer to install the bridge.
-  if (interactive() && !force) {
-    response <- tryCatch(
-      readline("Install hal-bridge extension now? [Y/n]: "),
-      error = function(e) ""
-    )
-    if (tolower(trimws(response)) %in% c("n", "no")) {
-      cli::cli_alert_info(
-        "Skipped. Run {.code hal_install_bridge()} when ready."
-      )
-      return(invisible(FALSE))
-    }
-  }
-
-  installed <- tryCatch(
-    {
-      hal_install_bridge(force = isTRUE(force))
-      TRUE
-    },
-    error = function(e) {
-      cli::cli_alert_danger("hal-bridge install failed: {conditionMessage(e)}")
-      FALSE
-    }
-  )
-  if (!isTRUE(installed)) return(invisible(FALSE))
-
-  cli::cli_h2("Next step")
-  cli::cli_bullets(c(
-    "i" = "Fully quit Positron and reopen it -- not just 'Reload Window', and not just restarting R. New extensions only load on a cold start.",
-    "i" = "Make sure you are signed in to GitHub Copilot in Positron (account menu, lower left). The bridge uses that sign-in for model access -- no API keys, no gh CLI.",
-    "i" = "After Positron is back up, verify: {.run hal_bridge_status()}",
-    "i" = "Then try:  {.code hal('Hello!')}"
-  ))
-  invisible(TRUE)
-}
 
 
 #' Get the Claude Code CLI version string

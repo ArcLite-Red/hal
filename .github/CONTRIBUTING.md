@@ -46,7 +46,7 @@ Do not commit unless asked, and never push without being asked.
 - hal supports **R >= 4.1**. Use the base pipe `|>` and `\(x)` lambdas, but
   nothing newer: no `_` pipe placeholder (R 4.2) and no base `%||%`
   (R 4.4; hal imports it from rlang).
-- hal keeps its dependencies small (cli, curl, jsonlite, processx, R6, rlang).
+- hal keeps its dependencies small (cli, jsonlite, processx, R6, rlang).
   Adding an `Imports` entry needs a reason in the PR.
 - Errors use `cli::cli_abort()` with a `class`, so callers can catch them.
   Messages use `cli::`. `cat()` is for rendering model output only
@@ -63,7 +63,7 @@ Do not commit unless asked, and never push without being asked.
 hal is on CRAN, which constrains what the package may do on a user's machine.
 
 - **No files outside `tempdir()`** unless the user calls a function whose
-  only job is to write them, as `hal_install_bridge()` does. A function that
+  only job is to write them, as `hal_install_skills()` does. A function that
   edits another tool's settings shows what it will change and asks first in an
   interactive session; in a non-interactive one it requires an explicit path.
   Nothing writes or prompts on load or attach.
@@ -71,7 +71,7 @@ hal is on CRAN, which constrains what the package may do on a user's machine.
   the mock CLIs in `inst/mock-cli/`; tests that spawn subprocesses call
   `testthat::skip_on_cran()`. Examples that need a real backend go in
   `\dontrun{}`.
-- **External tools are optional at run time.** A missing CLI or bridge is a
+- **External tools are optional at run time.** A missing CLI is a
   clear, classed error with the next step, never a failure at install or load.
 
 ## Safety boundaries
@@ -82,8 +82,9 @@ it through the same gates:
 
 - Outbound text: `.hal_scan_outbound()` (credential scanner).
 - Code execution: `.hal_check_eval_denylist()` then `.hal_eval_with_timeout()`.
-- Tool calls on backends without a native permission request: the client's
-  permission policy (see `HalClientVSCode`'s `authorize()`).
+- Tool permission requests: the client's permission policy
+  (`.hal_acp_permission_option()` on copilot, the `permission_prompt` bridge
+  on claude).
 
 Report suspected bypasses privately (see `SECURITY.md`), not in an issue.
 
