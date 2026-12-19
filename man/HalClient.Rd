@@ -221,10 +221,14 @@ Custom tools are configured via \code{--additional-mcp-config} at CLI startup
 Sends \code{session/prompt} and reads \code{session/update} notifications until
 the final response arrives. Automatically creates a session if needed.
 The text is first checked for credentials and handled per
-\code{credential_action} (see \code{\link[=hal_configure]{hal_configure()}}). If the prompt times out,
-or an \code{on_text}, \code{on_tool_call} or \code{on_thought} callback errors, while
-the CLI is still running the turn, hal stops the turn as \verb{$cancel()}
-does, then re-raises the error.
+\code{credential_action} (see \code{\link[=hal_configure]{hal_configure()}}). If the prompt fails while
+the CLI is still running the turn (it times out, or a callback such as
+\code{on_text} errors; any error except an ACP error response, which ends
+the turn itself), hal sends ACP \code{session/cancel} and waits up to 5
+seconds, then re-raises the error. Unlike \verb{$cancel()}, it does not
+restart the CLI if the turn has not stopped by then: it warns instead,
+and keeps the session. The inactivity timeout restarts whenever hal
+finishes an \code{eval_r} request, so slow R code does not count against it.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalClient$prompt(text, timeout = NULL)}

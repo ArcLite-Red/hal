@@ -391,6 +391,7 @@ test_that("a second Ctrl+C during the drain restarts the CLI at once", {
         pressed <<- TRUE
         rlang::interrupt()
       }
+      0L  # like the real one: number of requests answered
     }
   }
   started <- Sys.time()
@@ -633,4 +634,66 @@ test_that("a permission request still gets an answer when an error escapes", {
   answer <- jsonlite::fromJSON(sent, simplifyVector = FALSE)
   expect_identical(answer$id, 77L)
   expect_identical(answer$result$outcome$outcome, "cancelled")
+})
+
+test_that("after an error, a turn that will not stop warns instead of restarting", {
+  # Option B (#29): an error or timeout is not a deliberate stop, so the CLI
+  # and its conversation are kept; only Ctrl+C restarts.
+  run <- failing_run("cancel_slow")
+  run$priv$cancel_timeout <- 1
+  sid <- NULL
+  expect_warning(
+    expect_error(suppressMessages({
+      run$client$new_session()
+      sid <- run$client$get_session_id()
+      run$client$prompt("start", timeout = 1)
+    }), "timed out"),
+    class = "hal_cancel_warning"
+  )
+  expect_identical(run$priv$generation, 0L)
+  expect_identical(run$client$get_session_id(), sid)
+})
+
+test_that("time spent running eval_r does not count toward the prompt timeout", {
+  run <- failing_run()
+  ipc_dir <- withr::local_tempdir()
+  ran <- character()
+  run$client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- c(ran, code)
+    if (identical(code, "first")) {
+      Sys.sleep(1.5)   # longer than the 1 s timeout below
+      # The model asks again; this only runs if the deadline was restarted.
+      writeLines(as.character(jsonlite::toJSON(
+        list(id = "e2", kind = "eval", code = "second"), auto_unbox = TRUE
+      )), file.path(ipc_dir, "request-e2.json"))
+    }
+    list(result = "ok", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "e1", kind = "eval", code = "first"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-e1.json"))
+
+  expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
+               "timed out")
+  expect_identical(ran, c("first", "second"))
+})
+
+test_that("after an error, a second Ctrl+C during the wait still restarts the CLI", {
+  run <- failing_run("cancel_slow")
+  run$priv$cancel_timeout <- 30
+  pressed <- FALSE
+  unlockBinding("process_ipc", run$priv)
+  run$priv$process_ipc <- function(refuse = FALSE) {
+    if (refuse && !pressed) {   # stand-in for the user pressing Ctrl+C
+      pressed <<- TRUE
+      rlang::interrupt()
+    }
+    0L
+  }
+  expect_warning(
+    expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
+                 "timed out"),
+    "restarted"
+  )
+  expect_identical(run$priv$generation, 1L)
 })

@@ -1,10 +1,15 @@
 # hal (development version)
 
-* On the copilot backend, a prompt that times out, or whose `on_text`,
-  `on_tool_call` or `on_thought` callback errors, now stops the agent's turn
-  the same way Ctrl+C does, then raises the error as before. Before, the CLI kept running the
-  turn, and its late output, permission requests and `eval_r` calls could
-  reach the next prompt (#29).
+* On the copilot backend, a prompt that times out, or fails with an error
+  such as one from an `on_text` callback, now asks the CLI to stop the turn
+  (ACP `session/cancel`) and waits up to 5 seconds before raising the error
+  as before. Before, the CLI kept running the turn, and its late output,
+  permission requests and `eval_r` calls could reach the next prompt. Unlike
+  Ctrl+C, this does not restart the CLI if the turn has not stopped (unless
+  you press Ctrl+C again): hal warns and keeps the conversation, including
+  your main `hal()` chat when the failure was in a `hal_ask()`. The prompt's
+  inactivity timeout also no longer counts time spent running `eval_r` code
+  (#29).
 
 * `hal_status()` and `hal_setup()` now warn when `COPILOT_GITHUB_TOKEN`,
   `GH_TOKEN` or `GITHUB_TOKEN` holds a classic GitHub token (`ghp_...`). The
