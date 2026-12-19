@@ -233,13 +233,14 @@ test_that("hal_client()$prompt() blocks a credential on copilot", {
   withr::local_options(hal.credential_action = "block")
   expect_error(client$prompt(paste("my token is", fake_pat)),
                class = "hal_credential_error")
+  # Blocked before anything was sent: no session was created.
+  expect_null(client$get_session_id())
 })
 
 test_that("hal_client()$prompt() redacts before sending, on copilot and claude", {
   withr::local_options(hal.credential_action = "redact")
-  for (make in list(function() mock_client("echo"),
-                    function() mock_claude_client("echo"))) {
-    client <- make()
+  # One function call per client, so each defer stops its own client.
+  check <- function(client) {
     withr::defer(client$stop())
     expect_warning(res <- client$prompt(paste("my token is", fake_pat)),
                    class = "hal_credential_warning")
@@ -247,6 +248,26 @@ test_that("hal_client()$prompt() redacts before sending, on copilot and claude",
     expect_no_match(res$text, fake_pat, fixed = TRUE)
     expect_match(res$text, "[REDACTED]", fixed = TRUE)
   }
+  check(mock_client("echo"))
+  check(mock_claude_client("echo"))
+})
+
+test_that("hal_ask() lets a credential block from the backend through", {
+  withr::local_options(hal.credential_action = "warn")
+  restored <- "not called"
+  fake_client <- list(
+    swap_session = function() "main-sid",
+    restore_session = function(sid) { restored <<- sid; invisible(NULL) },
+    get_session_id = function() "disposable",
+    prompt = function(p) {
+      rlang::abort("blocked", class = c("hal_credential_error", "hal_error"))
+    }
+  )
+  fake_session <- list(chat = list(get_client = function() fake_client))
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
+  expect_error(hal_ask("some data", "summarize"), class = "hal_credential_error")
+  # The main session is restored even though hal_ask() errored.
+  expect_identical(restored, "main-sid")
 })
 
 test_that("the claude client blocks a credential before starting the CLI", {

@@ -131,7 +131,7 @@ HalClientClaude <- R6::R6Class(
       # Linux) made long prompts fail at process launch. A temp file (rather
       # than a "|" pipe) avoids partial writes / backpressure on large
       # prompts. It is removed once the process has exited (see
-      # cleanup_prompt_file); credentials were already scanned upstream.
+      # cleanup_prompt_file); credentials were scanned at the top of prompt().
       private$cleanup_prompt_file()
       prompt_file <- tempfile("hal_prompt_", fileext = ".txt")
       # Track the path and register cleanup *before* writing, so a failed
