@@ -231,6 +231,11 @@ HalChat <- R6::R6Class(
     #'
     #' Useful from Shiny observers, callbacks, or a second R session.
     #'
+    #' On the copilot backend, this also stops the agent's turn in the CLI;
+    #' if the CLI does not stop within 5 seconds, hal restarts it and the
+    #' model no longer remembers the conversation (see [HalClient]
+    #' `$cancel()`).
+    #'
     #' @return Invisibly returns `self`.
     cancel = function() {
       private$client$cancel()

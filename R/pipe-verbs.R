@@ -129,6 +129,9 @@ hal_ask <- function(.data, ...) {
   client <- session$chat$get_client()
 
   # Swap to a disposable session for history isolation
+  # A NULL saved ID is not a failure: there may be no main session yet
+  # (first call, or the copilot CLI restarted after a cancel).
+  swap_failed <- FALSE
   saved_sid <- tryCatch(
     client$swap_session(),
     error = function(e) {
@@ -136,11 +139,11 @@ hal_ask <- function(.data, ...) {
         "hal_ask: failed to create disposable session: {e$message}",
         class = c("hal_ask_warning", "hal_warning")
       )
+      swap_failed <<- TRUE
       NULL
     }
   )
-  if (is.null(saved_sid) && !is.null(client$get_session_id())) {
-    # swap_session failed but client has a session -- something went wrong
+  if (swap_failed) {
     return(if (standalone) invisible(NULL) else invisible(.data))
   }
 
@@ -156,10 +159,9 @@ hal_ask <- function(.data, ...) {
     }
   )
 
-  # Always restore the original session
-  if (!is.null(saved_sid)) {
-    client$restore_session(saved_sid)
-  }
+  # Always restore the original session, even "none": then the next hal()
+  # starts its own rather than continuing in the disposable one.
+  client$restore_session(saved_sid)
 
   if (is.null(response_text)) {
     return(if (standalone) invisible(NULL) else invisible(.data))

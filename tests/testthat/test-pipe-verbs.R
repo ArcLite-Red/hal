@@ -596,3 +596,41 @@ test_that("an earlier hal_response does not leak into the next prompt", {
   v |> hal_ask("c")
   expect_false(grepl("SECRET-OLD-ANSWER", sent, fixed = TRUE))
 })
+
+test_that("hal_ask answers when there is no main session yet, and restores none", {
+  # After a copilot CLI restart (or before the first hal()), swap_session()
+  # saves NULL. That is not a failed swap: hal_ask must still answer, and
+  # restore "no session" so hal() does not continue in the disposable one.
+  restored <- "not called"
+  fake_client <- list(
+    swap_session = function() invisible(NULL),
+    restore_session = function(sid) { restored <<- sid; invisible(NULL) },
+    get_session_id = function() "disposable",
+    prompt = function(p) "the answer"
+  )
+  fake_session <- list(chat = list(get_client = function() fake_client))
+  local_mocked_bindings(
+    .hal_ensure_session = function(...) fake_session,
+    .hal_display_response = function(...) invisible(NULL)
+  )
+
+  out <- hal_ask("what is 2 + 2?")
+  expect_match(out, "the answer")
+  expect_null(restored)
+})
+
+test_that("hal_ask stops with a warning when the swap itself fails", {
+  prompted <- FALSE
+  fake_client <- list(
+    swap_session = function() stop("no session for you"),
+    restore_session = function(sid) invisible(NULL),
+    get_session_id = function() "main",
+    prompt = function(p) { prompted <<- TRUE; "x" }
+  )
+  fake_session <- list(chat = list(get_client = function() fake_client))
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
+
+  expect_warning(out <- hal_ask("q"), class = "hal_ask_warning")
+  expect_null(out)
+  expect_false(prompted)
+})
