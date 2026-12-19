@@ -288,6 +288,11 @@ Stops the streaming loop and returns a partial response with
 RStudio) during \verb{$chat()} achieves the same effect automatically.
 
 Useful from Shiny observers, callbacks, or a second R session.
+
+On the copilot backend, this also stops the agent's turn in the CLI;
+if the CLI does not stop within 5 seconds, hal restarts it and the
+model no longer remembers the conversation (see \link{HalClient}
+\verb{$cancel()}).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalChat$cancel()}

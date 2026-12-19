@@ -553,3 +553,18 @@ test_that("no IPC request runs normally once cancel() is called", {
   expect_true(length(after_cancel) > 0)
   expect_true(all(vapply(after_cancel, function(x) x[["refuse"]], logical(1))))
 })
+
+test_that("stop() kills the whole process tree", {
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character())
+  )
+  client <- HalClient$new(quiet = TRUE)
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() TRUE,
+                       kill = function() killed <<- c(killed, "kill"),
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  priv$started <- TRUE
+  client$stop()
+  expect_identical(killed, "kill_tree")
+})

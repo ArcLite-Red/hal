@@ -377,7 +377,10 @@ on the same CLI process. Call \code{restore_session()} to switch back.
 \if{html}{\out{<a id="method-HalClient-restore_session"></a>}}
 \if{latex}{\out{\hypertarget{method-HalClient-restore_session}{}}}
 \subsection{\code{HalClient$restore_session()}}{
-  Restore a previously saved session ID.
+  Restore a previously saved session ID. If the CLI was
+restarted since \code{swap_session()} (see \verb{$cancel()}), that session no
+longer exists: the ID is dropped and the next prompt starts a new
+session.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalClient$restore_session(session_id)}

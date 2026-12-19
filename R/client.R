@@ -134,7 +134,7 @@ HalClient <- R6::R6Class(
     #' @description Stop the Copilot CLI subprocess.
     stop = function() {
       if (private$started && !is.null(private$process) && private$process$is_alive()) {
-        private$process$kill()
+        private$process$kill_tree()  # a launcher (`gh copilot`) has a child
       }
       private$started <- FALSE
       private$initialized <- FALSE
@@ -440,7 +440,10 @@ HalClient <- R6::R6Class(
       invisible(saved)
     },
 
-    #' @description Restore a previously saved session ID.
+    #' @description Restore a previously saved session ID. If the CLI was
+    #'   restarted since `swap_session()` (see `$cancel()`), that session no
+    #'   longer exists: the ID is dropped and the next prompt starts a new
+    #'   session.
     #' @param session_id The session ID returned by `swap_session()`.
     #' @return Invisibly returns `self`.
     restore_session = function(session_id) {
@@ -924,16 +927,13 @@ HalClient <- R6::R6Class(
           !private$process$is_alive()) {
         return(invisible(FALSE))
       }
-      cli::cli_inform(c(
-        "i" = "Stopping the turn (press Ctrl+C again to force)..."
-      ))
-      msg <- jsonlite::toJSON(
-        list(jsonrpc = "2.0", method = "session/cancel",
-             params = list(sessionId = private$session_id)),
-        auto_unbox = TRUE
-      )
+      # Everything inside the tryCatch, so a second Ctrl+C at any point
+      # (even while the message prints) leads to the restart below.
       done <- tryCatch({
-        private$send_ndjson(msg)
+        cli::cli_inform(c(
+          "i" = "Stopping the turn (press Ctrl+C again to force)..."
+        ))
+        self$notify("session/cancel", list(sessionId = private$session_id))
         private$drain_turn(id, private$cancel_timeout)
       },
       interrupt = function(cnd) FALSE,
@@ -972,9 +972,10 @@ HalClient <- R6::R6Class(
       FALSE
     },
 
-    # Kill the CLI after a turn it would not stop, keeping the client's
-    # settings (model, tools, IPC). The next request starts a fresh CLI and
-    # session; the old conversation is not carried over.
+    # Kill the CLI after a turn it would not stop. The fresh CLI keeps the
+    # registered tools, IPC and the startup model; it does not get the
+    # session's mode, a model set with switch_model(), HalChat's system
+    # prompt, or the old conversation (a rare path, accepted in #28).
     restart_process = function() {
       # State first, so an interrupt part-way through still leaves a client
       # whose next request starts a fresh CLI.
