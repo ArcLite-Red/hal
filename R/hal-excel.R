@@ -222,6 +222,8 @@ hal_excel <- function(path, sheet = 1, model = NULL,
     return(list(row = .hal_excel_row(spec, NA_character_, "error", NA_integer_,
                                   n_total, "worker init failed"), values = NULL))
   }
+  # One worker per column: stop its CLI when this column is done (#26).
+  on.exit(.hal_stop_worker(chat), add = TRUE)
 
   response <- tryCatch(
     chat$chat(.hal_scan_prompt(.hal_excel_user_prompt(spec, data)), timeout = 120),

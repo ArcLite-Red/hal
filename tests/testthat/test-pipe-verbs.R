@@ -634,3 +634,49 @@ test_that("hal_ask stops with a warning when the swap itself fails", {
   expect_null(out)
   expect_false(prompted)
 })
+
+# =============================================================================
+# Disposable workers are stopped when they finish (#26)
+# =============================================================================
+
+fake_worker <- function(reply, counter) {
+  force(reply)
+  list(
+    chat = function(...) if (is.function(reply)) reply() else reply,
+    get_client = function() list(stop = function() counter$stopped <- counter$stopped + 1L)
+  )
+}
+
+test_that("hal_do() stops its worker's client after a successful run", {
+  counter <- new.env()
+  counter$stopped <- 0L
+  local_mocked_bindings(HalChat = list(new = function(...) {
+    fake_worker("```r\nhal_do_test_value <- 1 + 1\n```", counter)
+  }))
+  env <- new.env()
+  suppressMessages(local(hal_do("set hal_do_test_value to 2"), envir = env))
+  expect_identical(counter$stopped, 1L)
+})
+
+test_that("hal_do() stops its worker's client when the request fails", {
+  counter <- new.env()
+  counter$stopped <- 0L
+  local_mocked_bindings(HalChat = list(new = function(...) {
+    fake_worker(function() stop("backend down"), counter)
+  }))
+  suppressWarnings(suppressMessages(try(hal_do(mtcars, "keep rows"), silent = TRUE)))
+  expect_identical(counter$stopped, 1L)
+})
+
+test_that("hal_excel()'s per-column worker is stopped when the column is done", {
+  counter <- new.env()
+  counter$stopped <- 0L
+  local_mocked_bindings(HalChat = list(new = function(...) {
+    fake_worker(function() stop("backend down"), counter)
+  }))
+  try(hal:::.hal_excel_translate_one(
+    list(cached = NA, letter = "C", formula = "=A2*B2", name = "c"),
+    data.frame(), list(), model = NULL, tol = 1e-8, max_retries = 0L
+  ), silent = TRUE)
+  expect_identical(counter$stopped, 1L)
+})
