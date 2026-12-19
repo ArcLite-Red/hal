@@ -842,3 +842,35 @@ test_that("a failed IPC directory leaves no half-built hal() session", {
   expect_false(isTRUE(session$eval_tools_registered))
   expect_true(stopped)
 })
+
+test_that("a failed hal() init removes the IPC directory it created", {
+  session <- hal:::.hal_get_session()
+  saved <- as.list(session)
+  withr::defer({
+    rm(list = ls(session, all.names = TRUE), envir = session)
+    list2env(saved, envir = session)
+  })
+  session$chat <- NULL
+  session$ipc_dir <- NULL
+  withr::local_options(hal.session_quiet = TRUE, hal.init_quiet = TRUE,
+                       hal.permission_policy = NULL)
+
+  made <- tempfile("hal_ipc_test_")
+  withr::defer(unlink(made, recursive = TRUE))
+  fake_chat <- list(
+    register_tool = function(...) stop("register failed"),
+    get_client = function() list(stop = function() invisible(NULL))
+  )
+  local_mocked_bindings(
+    HalChat = list(new = function(...) fake_chat),
+    .hal_new_ipc_dir = function(...) {
+      dir.create(made)
+      made
+    }
+  )
+
+  expect_error(hal:::.hal_initialize(model = "m", force = TRUE), "register failed")
+  expect_false(dir.exists(made))
+  expect_null(session$ipc_dir)
+  expect_null(session$chat)
+})

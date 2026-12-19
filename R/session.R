@@ -134,6 +134,8 @@
   tryCatch(.hal_ensure_eval_tools(session$chat), error = function(e) {
     try(session$chat$get_client()$stop(), silent = TRUE)
     session$chat <- NULL
+    if (!is.null(session$ipc_dir)) unlink(session$ipc_dir, recursive = TRUE)
+    session$ipc_dir <- NULL
     stop(e)
   })
 

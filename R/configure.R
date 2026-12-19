@@ -65,7 +65,7 @@
 #'   CLI asks about; on claude, Claude Code's own tools (hal's own tools,
 #'   such as `eval_r`, are pre-approved), plus tools from your own Claude
 #'   Code MCP servers outside a `hal()` session, where hal does not hide
-#'   them. A function
+#'   them unless you register tools of your own. A function
 #'   receives `list(backend, tool_name, input)` on vscode and claude and
 #'   returns a string containing `"allow"` or `"deny"`; on copilot it
 #'   receives the raw ACP request `params` (`options`, `toolCall`; there is
