@@ -3,9 +3,12 @@
 * On the copilot backend, Ctrl+C or `$cancel()` during a prompt now stops the
   agent's turn. Before, hal stopped listening but the Copilot CLI kept
   running it, so later tool calls and permission requests leaked into the
-  next prompt. hal now sends ACP `session/cancel` and waits briefly for the
-  turn to end, answering permission requests as cancelled and refusing
-  `eval_r` requests meanwhile (#14).
+  next prompt. hal now sends ACP `session/cancel` and waits up to 5 seconds
+  for the turn to end, answering permission requests as cancelled and
+  refusing `eval_r` requests meanwhile. If the CLI does not stop in time,
+  or you press Ctrl+C again, hal restarts it with a warning; the next
+  prompt then starts a new Copilot session without the earlier
+  conversation (#14).
 
 * `hal_do()` and `hal_excel()` now follow `permission_policy`. Before, their
   workers always auto-allowed tool calls, whatever you had set (#13).

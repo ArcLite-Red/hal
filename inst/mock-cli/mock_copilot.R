@@ -190,6 +190,11 @@ respond_permission <- function(id, con) {
 #   cancel_permission  after the cancel, sends one permission request (as if
 #                      it was already in flight) and logs the outcome
 #   cancel_slow        answers the cancel only after 6 seconds
+#   cancel_burst       sends its first text and a permission request in one
+#                      write, logs the permission outcome, then waits for
+#                      the cancel
+# A turn that has already logged a cancel (even from an earlier mock process,
+# after hal restarted the CLI) is not cancellable again.
 
 mock_log <- function(...) {
   path <- Sys.getenv("HAL_MOCK_LOG", "")
@@ -207,13 +212,51 @@ read_msg <- function(con) {
   }
 }
 
+already_cancelled <- function() {
+  path <- Sys.getenv("HAL_MOCK_LOG", "")
+  nzchar(path) && file.exists(path) && any(startsWith(readLines(path), "cancel "))
+}
+
 respond_cancellable <- function(id, con, mode) {
-  send_notification("session/update", list(
+  working <- list(jsonrpc = "2.0", method = "session/update", params = list(
     sessionId = session_id,
     update = list(sessionUpdate = "agent_message_chunk",
                   content = list(type = "text", text = "Working"))
   ))
-  repeat {
+  if (identical(mode, "cancel_burst")) {
+    permission_id_counter <<- permission_id_counter + 1L
+    perm_id <- permission_id_counter
+    perm <- list(jsonrpc = "2.0", id = perm_id,
+                 method = "session/request_permission",
+                 params = list(sessionId = session_id,
+                               options = list(list(optionId = "allow-once", kind = "allow_once"),
+                                              list(optionId = "reject-once", kind = "reject_once")),
+                               toolCall = list(title = "edit burst.R", kind = "edit")))
+    # Both messages in one write, so the client reads them in one chunk.
+    cat(toJSON(working, auto_unbox = TRUE, null = "null"), "\n",
+        toJSON(perm, auto_unbox = TRUE, null = "null"), "\n",
+        sep = "", file = stdout())
+    flush(stdout())
+    # ACP: the client may send session/cancel before answering the request.
+    cancelled <- FALSE
+    repeat {
+      msg <- read_msg(con)
+      if (is.null(msg)) return()
+      if (identical(msg$method, "session/cancel")) {
+        mock_log("cancel ", msg$params$sessionId)
+        cancelled <- TRUE
+        next
+      }
+      if (!is.null(msg$id) && msg$id == perm_id) {
+        mock_log("permission ", msg$result$outcome$outcome)
+        break
+      }
+    }
+  } else {
+    send(working)
+    cancelled <- FALSE
+  }
+  while (!cancelled) {
     msg <- read_msg(con)
     if (is.null(msg)) return()
     if (identical(msg$method, "session/cancel")) {
@@ -308,9 +351,9 @@ handle <- function(msg, con) {
       error = function(e) ""
     )
 
-    if (scenario %in% c("cancel", "cancel_permission", "cancel_slow")) {
+    if (scenario %in% c("cancel", "cancel_permission", "cancel_slow", "cancel_burst")) {
       cancel_prompts <<- cancel_prompts + 1L
-      if (cancel_prompts == 1L) respond_cancellable(id, con, scenario)
+      if (cancel_prompts == 1L && !already_cancelled()) respond_cancellable(id, con, scenario)
       else respond_basic(id)
     }
     else if (scenario == "basic")      respond_basic(id)
