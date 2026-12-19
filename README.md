@@ -26,11 +26,10 @@ two backends:
 `hal_setup()` installs the Copilot CLI, in any IDE. Switch any time with
 `hal_configure(backend = "...")`.
 
-The third backend, **vscode** (Positron’s `vscode.lm` through the
-hal-bridge extension), is deprecated: Positron 2026.12 removed the
-bundled Copilot Chat, so `vscode.lm` has no Copilot models. It still
-works where it did, warns once per session, and will be removed in a
-future release.
+An earlier third backend, **vscode** (Positron’s `vscode.lm` through the
+hal-bridge extension), was removed: Positron 2026.12 stopped bundling
+GitHub Copilot Chat, which supplied its models. In Positron, use the
+copilot backend with the same Copilot subscription.
 
 Bullet features:
 
@@ -52,8 +51,8 @@ Bullet features:
   verified tidyverse script, checked cell-for-cell against Excel’s own
   cached values
 - **Plot vision** – plots drawn by `eval_r` are captured and sent to the
-  model as images (vscode + claude backends), so it can see and iterate
-  on your actual charts
+  model as images (claude backend), so it can see and iterate on your
+  actual charts
 - **Verified transforms** – `hal_do()` reports row/column/NA deltas
   after every transform and warns when output looks suspicious
 
@@ -178,9 +177,9 @@ line.
 
 ## See your plots
 
-On the vscode and claude backends, plots drawn by `eval_r` are captured
-and sent to the model as images – it critiques what the chart actually
-looks like, not what the code suggests it might:
+On the claude backend, plots drawn by `eval_r` are captured and sent to
+the model as images – it critiques what the chart actually looks like,
+not what the code suggests it might:
 
 ``` r
 df <- mtcars
@@ -238,22 +237,21 @@ chat$chat("Are any of those dependencies unnecessary?")
                      v
                 hal (R6 + S3)        one API, pluggable transport
                      |
-        +------------+------------+
-        |            |            |
-        v            v            v
-      vscode      Copilot       Claude
-     localhost      ACP        -p / resume
-       HTTP       server        per-turn
-        |            |            |
-        v            v            v
-     hal-bridge    GitHub      Anthropic
-     vscode.lm    Copilot       Claude
-    (deprecated) 17 models     3 models
+              +------+------+
+              |             |
+              v             v
+           Copilot        Claude
+             ACP        -p / resume
+            server       per-turn
+              |             |
+              v             v
+            GitHub      Anthropic
+            Copilot       Claude
+           17 models     3 models
 
-All three transports converge on the same `hal_response` / `hal_turn` /
+Both transports converge on the same `hal_response` / `hal_turn` /
 `hal_tool_call` S3 objects, so your code doesn’t care which backend you
-pick. vscode speaks HTTP to the localhost bridge; Copilot and Claude
-speak NDJSON / stream-json over stdio.
+pick. Copilot and Claude speak NDJSON / stream-json over stdio.
 
 hal’s Copilot path uses the ACP transport (not the HTTP proxy).
 Multi-turn Claude via HTTP has a known format-translation bug; via ACP
@@ -263,8 +261,7 @@ it works correctly.
 
 - `vignette("getting-started")` – setup, configuration, backends, full
   walkthrough
-- `vignette("backends")` – vscode / Copilot / Claude trade-offs, costs,
-  quota
+- `vignette("backends")` – Copilot / Claude trade-offs, costs, quota
 - `vignette("agent-tools")` – built-in tools, `eval_r`, permissions,
   custom MCP tools
 - [Reference docs](https://arclite-red.github.io/hal/) – full API

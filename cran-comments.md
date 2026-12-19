@@ -26,28 +26,21 @@ This is a new submission (hal 0.1.4).
 
 - **External CLIs are optional runtime dependencies, not build/check
   dependencies.** hal is an interface to locally installed coding-agent
-  command line interfaces ('GitHub Copilot', 'Claude Code') and to the
-  'Positron' IDE's language-model bridge. None are required to install,
-  check, or test the package: the test suite runs fully offline against
-  mock CLIs implemented in R (shipped in `inst/mock-cli/`), and tests
+  command line interfaces ('GitHub Copilot', 'Claude Code'). None are
+  required to install, check, or test the package: the test suite runs
+  fully offline against mock CLIs implemented in R (shipped in `inst/mock-cli/`), and tests
   that spawn mock subprocesses are additionally `skip_on_cran()`.
   Examples that would invoke a real CLI or model are wrapped in
   `\dontrun{}` for the same reason (they require third-party tools,
   authentication, and network access, and would incur costs).
 
-- **`inst/extdata/hal-bridge-0.1.4.vsix` (~9 KB)** is a small editor
-  extension (zip archive of JavaScript) that ships with the package.
-  `hal_install_bridge()` installs it into the 'Positron' IDE **only when
-  the user explicitly calls that function** in an interactive setup flow.
-  Nothing is installed at package install/load time. It contains no
-  compiled code: the extension is plain, commented JavaScript
-  (`extension/out/extension.js`) plus its manifest, readme, and license.
-  Its source is maintained at <https://github.com/ArcLite-Red/hal-bridge>
-  under the MIT license, same copyright holder as this package. The bundled
-  file is byte-identical to the v0.1.4 release asset built from that
-  source by the repository's release workflow
-  (<https://github.com/ArcLite-Red/hal-bridge/releases/tag/v0.1.4>);
-  SHA-256 `316cc915cb6ae16a923f1bcf9a0b0f04bfc11478ce1ff36301c03a86aeb661f0`.
+- **Defunct exports**: `hal_install_bridge()` and `hal_bridge_status()`
+  belonged to a backend that used an editor extension bundled with hal 0.1.4
+  (`inst/extdata/hal-bridge-0.1.4.vsix`). The IDE it targeted stopped
+  providing the models it relied on, so the backend and the bundled file
+  were removed. The two functions remain as `.Defunct()` stubs that stop
+  with a message pointing to the replacement, so existing scripts get an
+  explanation rather than "could not find function".
 
 - **File writes**: the package writes only to `tempfile()`/`tempdir()`
   during checks and tests. The one runtime exception is an optional

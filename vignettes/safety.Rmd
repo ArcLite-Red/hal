@@ -70,8 +70,7 @@ Three deeper documents ship with the source repository under `dev/` — see the
 project on [GitHub](https://github.com/ArcLite-Red/hal):
 
 - `dev/security_model.Rmd` — the full threat model: exactly what is and isn't a
-  security boundary, the known `eval_r` bypass classes, and the localhost
-  bridge's auth design.
+  security boundary, the known `eval_r` bypass classes, and the IPC and MCP boundaries.
 - `dev/hardening.Rmd` — a host hardening checklist and configuration recipes.
 - `dev/data_governance.Rmd` — what data leaves the machine, where it goes, what
   hal stores, and how to restrict each of those. **This is the one to hand to a

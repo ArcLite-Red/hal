@@ -47,7 +47,6 @@ The single most important distinction:
 | `eval_r` denylist (AST) | **Guardrail** | Stops *casual/accidental* calls to destructive functions. Trivially bypassable (§3). Not a containment boundary. |
 | Credential scanner | **Guardrail** | Best-effort regex/env match on outbound text. Catches known key shapes; misses novel secrets. |
 | `eval_timeout` | **Guardrail** | Bound runaway eval_r calls. Its limit is on `?hal_configure`. |
-| Bridge bearer token + loopback bind | **Boundary** | Real auth: 32-byte per-launch token, 127.0.0.1-only, constant-time compare, `0600` port file (§5). |
 | `--strict-mcp-config` + `--allowedTools` (Claude) | **Boundary** | Fences the Claude tool surface to hal's `r-tools` MCP; keeps the user's other plugins out. Applies only when hal registers its own tools (every `hal()` session). A standalone client with no hal tools (`hal_chat()`, `hal_do()`/`hal_excel()` workers) loads the user's Claude Code MCP servers; with an `"ask"` or function policy only `permission_prompt` is registered, so strict is skipped and those servers' tools go through the policy. |
 | `--vanilla` MCP subprocess | **Boundary** | The MCP server process ignores `.Rprofile`/`.Renviron`, so user env secrets don't auto-load there. |
 | OS file permissions on the IPC dir | **Boundary** | `0700` dir (§4) keeps other local users from injecting eval requests. |
@@ -77,32 +76,19 @@ Out of the box, tool calls run without prompting:
 - **Claude** — `permission_policy = "auto-allow"` maps to
   `claude --permission-mode bypassPermissions`. The SDK's `bash`/`create`/`edit`
   run with no confirmation.
-- **vscode** — `authorize()` defaults to auto-allow; it is the *only* gate
-  between a model tool call and live execution in your R session.
 - **Copilot** — same default-open parity.
 
 This is a deliberate "agent, not chatbot" choice. Tighten it per
 `hardening.Rmd` (`permission_policy = "ask"` or a function policy).
 
-# 5. The localhost bridge (vscode backend) — this part *is* a boundary
+# 5. The localhost bridge (removed)
 
-The hal-bridge extension is the one network-facing component, and it's built as
-a real boundary:
-
-- Binds **127.0.0.1 only** — no LAN/WAN exposure.
-- Mints a **32-byte `crypto.randomBytes` bearer token per activation**, rotated
-  on every Positron reload.
-- `/chat` and `/models` require the token; comparison is **constant-time**
-  (`crypto.timingSafeEqual`). Only `/version` and `/health` are unauthenticated,
-  and they expose no model access.
-- Writes the discovery file (`port.json`, carrying port + token) with
-  **`mode 0600`** in a per-user app-data dir (`%LOCALAPPDATA%` / `$XDG_RUNTIME_DIR`).
-- Caps concurrent `/chat` to blunt quota-burn.
-
-The token in the `0600` port file is what stops another local process/user from
-driving your `vscode.lm` quota. Residual notes: no request-body size cap (an
-*authorized* caller could send a large body); the bridge proxies to `vscode.lm`
-only — tool execution happens R-side, gated by `permission_policy`.
+The vscode backend and its hal-bridge extension, hal's one network-facing
+component (a loopback HTTP server with a per-launch bearer token), were
+removed after Positron 2026.12 stopped bundling GitHub Copilot Chat. hal now
+opens no network connections itself: both backends are CLIs it talks to over
+stdio, and the CLIs make their own connections to GitHub or Anthropic
+(`hal_setup()` also runs `gh` or `npm` to install the Copilot CLI).
 
 # 6. Prompt injection is the realistic attack
 
@@ -123,7 +109,7 @@ hal unattended against untrusted inputs while holding live credentials. See
 
 # 7. Quick reference — is X a boundary?
 
-- **Yes (boundary):** bridge token + loopback; IPC dir `0700`; `--vanilla`;
+- **Yes (boundary):** IPC dir `0700`; `--vanilla`;
   `--strict-mcp-config` (in `hal()` sessions, see §2); OS user/VM isolation.
 - **No (guardrail only):** `eval_r` denylist; credential scanner;
   `eval_timeout`; system prompt instructions.

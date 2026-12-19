@@ -20,7 +20,9 @@
 
 # R6 generators + low-level wrappers: exported for `::` access, but the
 # functional API is what users (and the model) should see.
-omit <- c("HalClient", "HalChat", "hal_client", "hal_chat")
+# Defunct stubs (hal-defunct) only stop with an error; nothing to look up.
+omit <- c("HalClient", "HalChat", "hal_client", "hal_chat",
+          "hal_install_bridge", "hal_bridge_status")
 
 ns <- readLines("NAMESPACE")
 exports <- sub("^export\\(([^)]+)\\)$", "\\1", grep("^export\\(", ns, value = TRUE))

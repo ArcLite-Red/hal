@@ -192,7 +192,6 @@ hal_reset <- function(mode = NULL) {
   destination <- switch(.hal_backend(),
     copilot = "GitHub Copilot API",
     claude  = "Anthropic Claude API (via Claude Code)",
-    vscode  = "model behind your Positron Copilot sign-in (via vscode.lm)",
     "configured model provider"
   )
   cli::cli_inform(c(

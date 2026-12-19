@@ -9,9 +9,12 @@ test_that("_pkgdown.yml lists every export once, and nothing without a help page
   skip_if(is.na(pkg_file("man")), "man/ not available (installed check)")
 
   listed <- unlist(lapply(secs, `[[`, "contents"))
+  # Defunct stubs live on the internal hal-defunct page, which pkgdown does
+  # not index (internal topics need no reference entry).
+  defunct <- c("hal_install_bridge", "hal_bridge_status")
 
   expect_identical(
-    setdiff(hal_exports(), listed), character(),
+    setdiff(hal_exports(), c(listed, defunct)), character(),
     info = "add each new export to a `reference:` section of _pkgdown.yml"
   )
   expect_identical(listed[duplicated(listed)], character())

@@ -7,8 +7,7 @@
 hal_available(backend = NULL)
 }
 \arguments{
-\item{backend}{Optional backend id (\code{"copilot"}, \code{"claude"}, or the
-deprecated \code{"vscode"}).
+\item{backend}{Optional backend id (\code{"copilot"} or \code{"claude"}).
 If \code{NULL}, uses the resolved default for this session.}
 }
 \value{
@@ -17,8 +16,6 @@ If \code{NULL}, uses the resolved default for this session.}
 \description{
 Dispatches by backend:
 \itemize{
-\item \code{vscode} (deprecated): bridge port file exists and \verb{/version}
-responds.
 \item \code{copilot}: Copilot CLI binary found and \code{--version} succeeds.
 \item \code{claude}: Claude CLI binary found and \code{--version} succeeds.
 }
@@ -30,18 +27,15 @@ a specific backend without switching the session default.
 \examples{
 hal_available()
 \dontrun{
-hal_available(backend = "vscode")
 hal_available(backend = "claude")
 }
 
 }
 \seealso{
-\link{HalChat}, \code{\link[=hal_models]{hal_models()}}, \code{\link[=hal_bridge_status]{hal_bridge_status()}} for richer
-vscode-backend diagnostics.
+\link{HalChat}, \code{\link[=hal_models]{hal_models()}}, \code{\link[=hal_status]{hal_status()}} for a fuller
+diagnosis.
 
 Other setup functions:
-\code{\link[=hal_bridge_status]{hal_bridge_status()}},
-\code{\link[=hal_install_bridge]{hal_install_bridge()}},
 \code{\link[=hal_install_skills]{hal_install_skills()}},
 \code{\link[=hal_model_info]{hal_model_info()}},
 \code{\link[=hal_models]{hal_models()}},

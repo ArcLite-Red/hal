@@ -29,8 +29,7 @@ variable, then \code{COPILOT_MODEL}, then the server default.}
 (denies when the session is not interactive; which calls ask is on
 \code{\link[=hal_configure]{hal_configure()}}), or a function
 receiving permission params. The function returns an ACP option id
-on copilot, or a string containing \code{"allow"}/\code{"deny"} on
-vscode/claude.}
+on copilot, or a string containing \code{"allow"}/\code{"deny"} on claude.}
 
 \item{on_text}{Callback for streaming text chunks: \verb{function(chunk)}.}
 

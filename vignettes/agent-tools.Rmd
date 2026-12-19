@@ -69,7 +69,6 @@ hal("Plot mpg vs wt and tell me what stands out")
 
 | Backend | Plot vision |
 |---|---|
-| vscode  | Yes (bundled hal-bridge >= 0.1.4; if the selected model rejects images, the bridge falls back to text automatically) |
 | claude  | Yes (MCP image content blocks) |
 | copilot | No — text-only until the CLI's image forwarding is verified |
 

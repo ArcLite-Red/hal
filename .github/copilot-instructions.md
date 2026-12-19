@@ -1,10 +1,9 @@
 # Copilot review instructions: hal
 
 hal is an R package (on CRAN) that drives coding-agent backends from R: the
-GitHub Copilot CLI over ACP, the Claude Code CLI, and a Positron extension
-(hal-bridge) over localhost HTTP. It runs model-generated R code in the user's
-session behind a governance layer. It supports R >= 4.1 and keeps a small
-dependency set: cli, curl, jsonlite, processx, R6, rlang.
+GitHub Copilot CLI over ACP and the Claude Code CLI. It runs model-generated R
+code in the user's session behind a governance layer. It supports R >= 4.1 and keeps a small
+dependency set: cli, jsonlite, processx, R6, rlang.
 
 Full rationale lives in [`CONTRIBUTING.md`](CONTRIBUTING.md). This file is the
 review checklist.

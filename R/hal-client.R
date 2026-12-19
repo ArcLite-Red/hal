@@ -16,8 +16,7 @@
 #'   (denies when the session is not interactive; which calls ask is on
 #'   [hal_configure()]), or a function
 #'   receiving permission params. The function returns an ACP option id
-#'   on copilot, or a string containing `"allow"`/`"deny"` on
-#'   vscode/claude.
+#'   on copilot, or a string containing `"allow"`/`"deny"` on claude.
 #' @param on_text Callback for streaming text chunks: `function(chunk)`.
 #' @param on_tool_call Callback for tool call events: `function(tool_call)`.
 #' @param on_thought Callback for thought chunks: `function(chunk)`.

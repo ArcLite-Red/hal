@@ -6,7 +6,7 @@ template:
   opengraph:
     image:
       src: man/figures/card.png
-      alt: "hal: a coding agent for R, with Copilot, Claude Code and Positron backends"
+      alt: "hal: a coding agent for R, with GitHub Copilot and Claude Code backends"
   includes:
     in_header: |
       <style>
@@ -51,11 +51,11 @@ articles:
       - articles/introducing-hal
 
 home:
-  title: "hal: A Coding Agent for R (Copilot, Claude Code, Positron)"
+  title: "hal: A Coding Agent for R (GitHub Copilot, Claude Code)"
   description: >
     hal is an R package that brings agentic coding assistants into your R
-    session. Talk to GitHub Copilot, Claude Code, or Positron's built-in
-    language models from R -- with tool calling, in-session R evaluation,
+    session. Talk to GitHub Copilot or Claude Code from R, in Positron,
+    RStudio or the terminal -- with tool calling, in-session R evaluation,
     and pipe-friendly hal_ask() / hal_do() verbs. Zero API keys.
 
 reference:
@@ -112,8 +112,6 @@ reference:
       - hal_available
       - hal_models
       - hal_model_info
-      - hal_install_bridge
-      - hal_bridge_status
       - hal_install_skills
 
   - title: "Data Objects"

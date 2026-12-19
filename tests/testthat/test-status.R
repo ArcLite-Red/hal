@@ -33,17 +33,6 @@ test_that("hal_status reports backend source as option when set", {
   })
 })
 
-test_that("hal_status vscode probe fails cleanly outside Positron", {
-  withr::with_options(list(hal.backend = "vscode"), {
-    withr::with_envvar(c(POSITRON_VERSION = ""), {
-      res <- suppressMessages(hal_status())
-      expect_false(res$available)
-      expect_match(res$detail, "not inside Positron")
-      expect_match(res$next_step, "hal_configure")
-    })
-  })
-})
-
 test_that("hal_status surfaces an invalid backend option without erroring", {
   withr::with_options(list(hal.backend = "nonsense"), {
     res <- suppressMessages(hal_status())

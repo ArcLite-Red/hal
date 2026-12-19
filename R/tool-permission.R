@@ -168,7 +168,7 @@
   }
 
   # A function policy returns an option id. If it errors or returns
-  # something else, deny, as the vscode and claude backends do: an error
+  # something else, deny, as the claude backend does: an error
   # escaping here would leave the CLI waiting on the request.
   if (is.function(policy)) {
     id <- tryCatch(policy(params), error = function(e) {

@@ -1,8 +1,7 @@
 # Tests for hal_setup (offline — tests logic without actually installing).
 #
-# These exercise the legacy Copilot-CLI setup path explicitly via
-# `backend = "copilot"`, since the default may now resolve to vscode inside
-# Positron (where developers commonly run tests).
+# These exercise the Copilot-CLI setup path explicitly via
+# `backend = "copilot"`, so a developer's own HAL_BACKEND cannot change them.
 
 test_that("hal_setup returns TRUE early when CLI already available", {
   skip_if_not(hal_available(backend = "copilot"), "Copilot CLI not found")
@@ -35,8 +34,7 @@ test_that("hal_setup with force = TRUE attempts install even if available", {
 })
 
 test_that(".hal_backend defaults to copilot, in Positron too", {
-  # The vscode backend is deprecated (Positron 2026.12 removed Copilot
-  # Chat), so Positron no longer selects it automatically.
+  # Positron used to select the (now removed) vscode backend automatically.
   withr::with_envvar(c(POSITRON_VERSION = "test-1.0"), {
     withr::with_options(list(hal.backend = NULL), {
       expect_identical(hal:::.hal_backend(), "copilot")

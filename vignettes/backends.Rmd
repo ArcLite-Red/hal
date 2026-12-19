@@ -1,8 +1,8 @@
 ---
-title: "Backends: Copilot, Claude (and the deprecated vscode)"
+title: "Backends: Copilot and Claude"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Backends: Copilot, Claude (and the deprecated vscode)}
+  %\VignetteIndexEntry{Backends: Copilot and Claude}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -16,27 +16,25 @@ knitr::opts_chunk$set(
 ```
 
 hal speaks to agent transports behind a common R interface: the GitHub
-Copilot CLI and Anthropic Claude Code, plus the deprecated Positron
-`vscode.lm` API (via the bundled hal-bridge extension). You pick per session; everything else
+Copilot CLI and Anthropic Claude Code. You pick per session; everything else
 -- pipe verbs, custom tools, `use_env`, governance -- works the same.
 
-The default is `copilot`, in every IDE including Positron (the vscode
-backend, Positron's old default, is deprecated; see below). To pick a backend and
+The default is `copilot`, in every IDE including Positron. To pick a backend and
 model for every session, set them in `.Renviron`; see "Defaults from
 .Renviron" in `?hal_configure`.
 
-| | vscode (deprecated) | Copilot | Claude |
-|---|---|---|---|
-| Transport | Localhost HTTP to hal-bridge extension | ACP server (long-lived, JSON-RPC) | `claude -p` per turn, resumes via uuid |
-| Auth | Your Positron Copilot sign-in (reused) | GitHub Copilot subscription | Claude.ai subscription (OAuth) |
-| Install | `hal_install_bridge()` (bundled VSIX, no download) | `hal_setup()` installs Copilot CLI | Download Claude Code, run `claude` once |
-| Models | Whatever `vscode.lm` exposes to your session | 17 (GPT, Claude, Gemini) | 3 (Haiku, Sonnet, Opus) |
-| Mid-session model switch | Yes (via `vscode.lm` model id) | Yes, preserves context | No (must reset) |
-| Session modes | Agent only | Agent / Plan / Autopilot | Agent only (others warn) |
-| Quota visibility | -- (inherits Copilot) | -- (flat subscription) | `hal_quota()` (5-hour window) |
-| `eval_r` transport | In-process (no MCP subprocess) | MCP stdio subprocess | MCP stdio subprocess |
-| Where it runs | Positron only | Anywhere (RStudio, VS Code, terminal R) | Anywhere |
-| Typical cost | Flat (subscription) | Flat monthly | ~$0.005–0.03 per call (Haiku) |
+| | Copilot | Claude |
+|---|---|---|
+| Transport | ACP server (long-lived, JSON-RPC) | `claude -p` per turn, resumes via uuid |
+| Auth | GitHub Copilot subscription | Claude.ai subscription (OAuth) |
+| Install | `hal_setup()` installs Copilot CLI | Download Claude Code, run `claude` once |
+| Models | 17 (GPT, Claude, Gemini) | 3 (Haiku, Sonnet, Opus) |
+| Mid-session model switch | Yes, preserves context | No (must reset) |
+| Session modes | Agent / Plan / Autopilot | Agent only (others warn) |
+| Quota visibility | -- (flat subscription) | `hal_quota()` (5-hour window) |
+| `eval_r` transport | MCP stdio subprocess | MCP stdio subprocess |
+| Where it runs | Anywhere (Positron, RStudio, VS Code, terminal R) | Anywhere |
+| Typical cost | Flat monthly | ~$0.005–0.03 per call (Haiku) |
 
 ## Pick a backend
 
@@ -60,14 +58,12 @@ mtcars |> hal_ask("summarize in 3 bullets")
 iris |> hal_do("add petal_area = Petal.Length * Petal.Width")
 ```
 
-## vscode (deprecated)
+## The removed vscode backend
 
-The vscode backend talks to Positron's `vscode.lm` API through the
-hal-bridge extension (`hal_install_bridge()`, `hal_bridge_status()`). It is
-deprecated: Positron 2026.12 removed the bundled Copilot Chat, so
-`vscode.lm` no longer has Copilot models. It still works where it did,
-warns once per session when used, and will be removed in a future hal
-release. Use the copilot backend for GitHub Copilot, in Positron too.
+An earlier vscode backend talked to Positron's `vscode.lm` API through the
+hal-bridge extension. It was removed: Positron 2026.12 stopped bundling
+GitHub Copilot Chat, which supplied its models. Use the copilot backend for
+GitHub Copilot, in Positron too; see ?`hal-defunct`.
 
 ## Copilot: when to pick it
 
@@ -210,11 +206,6 @@ credits:
 
 - `inst/mock-cli/mock_copilot.R` -- NDJSON ACP server
 - `inst/mock-cli/mock_claude.R` -- stream-json per-turn
-
-The vscode backend has no mock equivalent -- its transport is a real
-localhost HTTP server inside Positron. vscode-backend tests stub the
-bridge at the R level (port file + handler shim) rather than running a
-fake extension.
 
 Scenarios are passed as the first positional arg (`basic`, `echo`, `thinking`,
 `tool_use`, `tool_roundtrip`, `multi_turn`, `rate_limit`, `error`, `slow`).

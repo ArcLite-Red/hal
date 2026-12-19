@@ -7,8 +7,7 @@
 # graphics call is tryCatch'd: any failure degrades silently to the
 # text-only behavior that existed before this feature.
 #
-# Backend gating: vscode (hal-bridge >= 0.1.4 emits LanguageModelDataPart)
-# and claude (MCP image content blocks). Copilot's CLI image forwarding is
+# Backend gating: claude (MCP image content blocks). Copilot's CLI image forwarding is
 # unverified, so it stays text-only regardless of the option.
 #
 # Deliberate v1 limitations (documented in ?hal_configure):

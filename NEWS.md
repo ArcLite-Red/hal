@@ -30,15 +30,14 @@
   `hal_do()` and `hal_excel()` workers. Before, they pointed Claude at a
   permission tool that only a `hal()` session set up (#12).
 
-* The vscode backend is deprecated and will be removed in a future
-  release. Positron 2026.12 removed the bundled Copilot Chat, so
-  `vscode.lm` has no Copilot models. Using it (including
-  `hal_install_bridge()` and `hal_bridge_status()`) warns once per
-  session, and `hal_status()` flags it. Use the copilot or claude backend.
-
-* The default backend is now copilot in Positron too; before, hal picked
-  vscode automatically inside Positron. Set `HAL_BACKEND=vscode` or
-  `options(hal.backend = "vscode")` to keep using it while it lasts.
+* The vscode backend is removed (#23). It reached Positron's `vscode.lm`
+  API through the bundled hal-bridge extension, and Positron 2026.12
+  stopped bundling GitHub Copilot Chat, which supplied its models. Use the
+  copilot backend, which works in Positron with the same Copilot
+  subscription; it is now the default there too. `backend = "vscode"` (or
+  `HAL_BACKEND=vscode`) is an error that says so, `hal_install_bridge()`
+  and `hal_bridge_status()` are defunct (see ?`hal-defunct`), and hal no
+  longer imports curl.
 
 * The claude backend now retries briefly, once, when it cannot delete a
   prompt's temporary file right after the CLI exits. This mostly helps on
@@ -46,13 +45,13 @@
   fewer temporary files are left behind until the next prompt (#16).
 
 * You can now set a default backend and model for every session in
-  `.Renviron`: `HAL_BACKEND`, and `HAL_MODEL_COPILOT`, `HAL_MODEL_CLAUDE` or
-  `HAL_MODEL_VSCODE` for each backend. R options still win. `hal_status()`
+  `.Renviron`: `HAL_BACKEND`, and `HAL_MODEL_COPILOT` or `HAL_MODEL_CLAUDE`
+  for each backend. R options still win. `hal_status()`
   and `hal_config()` report where each value came from. hal never writes
   `.Renviron`; see "Defaults from .Renviron" in `?hal_configure`.
 
 * `COPILOT_MODEL` now applies only to the copilot backend. Before, `hal()`
-  sessions sent it to claude and vscode too, while `hal_do()` and
+  sessions sent it to claude too, while `hal_do()` and
   `hal_excel()` ignored it.
 
 * New `hal_install_skills()` installs hal's Posit Assistant skills, starting
