@@ -97,7 +97,9 @@ whenever the backend requests permission, and denies when the session
 is not interactive. Which calls request permission depends on the
 backend: on vscode, every tool call; on copilot, the calls the Copilot
 CLI asks about; on claude, Claude Code's own tools (hal's own tools,
-such as \code{eval_r}, are pre-approved). A function
+such as \code{eval_r}, are pre-approved), plus tools from your own Claude
+Code MCP servers outside a \code{hal()} session, where hal does not hide
+them. A function
 receives \code{list(backend, tool_name, input)} on vscode and claude and
 returns a string containing \code{"allow"} or \code{"deny"}; on copilot it
 receives the raw ACP request \code{params} (\code{options}, \code{toolCall}; there is

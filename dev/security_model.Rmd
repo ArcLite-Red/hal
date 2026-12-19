@@ -48,7 +48,7 @@ The single most important distinction:
 | Credential scanner | **Guardrail** | Best-effort regex/env match on outbound text. Catches known key shapes; misses novel secrets. |
 | `eval_timeout` | **Guardrail** | Bound runaway eval_r calls. Its limit is on `?hal_configure`. |
 | Bridge bearer token + loopback bind | **Boundary** | Real auth: 32-byte per-launch token, 127.0.0.1-only, constant-time compare, `0600` port file (§5). |
-| `--strict-mcp-config` + `--allowedTools` (Claude) | **Boundary** | Fences the Claude tool surface to hal's `r-tools` MCP; keeps the user's other plugins out. |
+| `--strict-mcp-config` + `--allowedTools` (Claude) | **Boundary** | Fences the Claude tool surface to hal's `r-tools` MCP; keeps the user's other plugins out. Applies only when hal registers its own tools (every `hal()` session). A standalone client with no hal tools (`hal_chat()`, `hal_do()`/`hal_excel()` workers) loads the user's Claude Code MCP servers; with an `"ask"` or function policy only `permission_prompt` is registered, so strict is skipped and those servers' tools go through the policy. |
 | `--vanilla` MCP subprocess | **Boundary** | The MCP server process ignores `.Rprofile`/`.Renviron`, so user env secrets don't auto-load there. |
 | OS file permissions on the IPC dir | **Boundary** | `0700` dir (§4) keeps other local users from injecting eval requests. |
 
@@ -124,7 +124,7 @@ hal unattended against untrusted inputs while holding live credentials. See
 # 7. Quick reference — is X a boundary?
 
 - **Yes (boundary):** bridge token + loopback; IPC dir `0700`; `--vanilla`;
-  `--strict-mcp-config`; OS user/VM isolation.
+  `--strict-mcp-config` (in `hal()` sessions, see §2); OS user/VM isolation.
 - **No (guardrail only):** `eval_r` denylist; credential scanner;
   `eval_timeout`; system prompt instructions.
 

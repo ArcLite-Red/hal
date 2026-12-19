@@ -313,6 +313,8 @@
   # Idempotency: skip if already registered
   session <- .hal_get_session()
   if (isTRUE(session$eval_tools_registered)) return(invisible(TRUE))
+  # IPC directory first: if it cannot be created, nothing is marked done.
+  if (is.null(session$ipc_dir)) session$ipc_dir <- .hal_new_ipc_dir()
   session$eval_tools_registered <- TRUE
 
   chat$register_tool(.hal_eval_r_tool_def())
@@ -329,9 +331,6 @@
   if (!is.null(help_def)) chat$register_tool(help_def)
 
   # Set up IPC for live eval_r + permission round-trips
-  session <- .hal_get_session()
-  if (is.null(session$ipc_dir)) session$ipc_dir <- .hal_new_ipc_dir()
-
   client <- chat$get_client()
   client$set_ipc(session$ipc_dir, .hal_ipc_eval_fn, .hal_ipc_permission_fn)
 

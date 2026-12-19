@@ -129,7 +129,13 @@
   # Always register eval_r (inert without system prompt nudge from use_env).
   # Works on both Copilot (via ACP + --additional-mcp-config) and Claude
   # (via --mcp-config + --strict-mcp-config).
-  .hal_ensure_eval_tools(session$chat)
+  # If this fails, drop the half-built chat so the next hal() call starts
+  # over instead of reusing a client with no IPC.
+  tryCatch(.hal_ensure_eval_tools(session$chat), error = function(e) {
+    try(session$chat$get_client()$stop(), silent = TRUE)
+    session$chat <- NULL
+    stop(e)
+  })
 
   # Data transmission notice
   .hal_data_notice()

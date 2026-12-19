@@ -797,3 +797,48 @@ test_that("a hal() session's IPC directory and handler are kept", {
   expect_identical(priv$ipc_dir, dir)
   expect_identical(priv$ipc_permission_fn, handler)
 })
+
+test_that("strict mode is fixed with the MCP config, not per turn", {
+  # Registering a tool after the first turn only warns (the config is
+  # already built), so it must not switch strict on partway through.
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(client$stop())
+  expect_false("--strict-mcp-config" %in% prompt_args(client))
+  expect_warning(
+    client$register_tools(list(eval_r = hal:::.hal_eval_r_tool_def())),
+    "will not take effect"
+  )
+  expect_false("--strict-mcp-config" %in% prompt_args(client))
+})
+
+test_that("a failed IPC directory leaves no half-built hal() session", {
+  session <- hal:::.hal_get_session()
+  saved <- as.list(session)
+  withr::defer({
+    rm(list = ls(session, all.names = TRUE), envir = session)
+    list2env(saved, envir = session)
+  })
+  session$chat <- NULL
+  session$ipc_dir <- NULL
+  withr::local_options(hal.session_quiet = TRUE, hal.init_quiet = TRUE,
+                       hal.permission_policy = NULL)
+
+  stopped <- FALSE
+  fake_chat <- list(
+    register_tool = function(...) invisible(NULL),
+    get_client = function() list(stop = function() stopped <<- TRUE,
+                                 set_ipc = function(...) invisible(NULL))
+  )
+  local_mocked_bindings(
+    HalChat = list(new = function(...) fake_chat),
+    .hal_new_ipc_dir = function(...) {
+      cli::cli_abort("no dir", class = c("hal_ipc_error", "hal_error"))
+    }
+  )
+
+  expect_error(hal:::.hal_initialize(model = "m", force = TRUE),
+               class = "hal_ipc_error")
+  expect_null(session$chat)
+  expect_false(isTRUE(session$eval_tools_registered))
+  expect_true(stopped)
+})
