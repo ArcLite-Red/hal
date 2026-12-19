@@ -1,8 +1,8 @@
 # hal (development version)
 
-* On the copilot backend, a prompt that times out, or whose callback or
-  permission policy errors, now stops the agent's turn the same way Ctrl+C
-  does, then raises the error as before. Before, the CLI kept running the
+* On the copilot backend, a prompt that times out, or whose `on_text`,
+  `on_tool_call` or `on_thought` callback errors, now stops the agent's turn
+  the same way Ctrl+C does, then raises the error as before. Before, the CLI kept running the
   turn, and its late output, permission requests and `eval_r` calls could
   reach the next prompt (#29).
 

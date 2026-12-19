@@ -140,7 +140,6 @@ HalClient <- R6::R6Class(
       private$initialized <- FALSE
       private$session_id <- NULL
       private$read_buffer <- ""
-      private$turn_open <- FALSE
       private$pending <- list()
       # Clean up temp MCP files
       for (f in c(private$mcp_tools_path, private$mcp_script_path,
@@ -271,9 +270,9 @@ HalClient <- R6::R6Class(
     #' the final response arrives. Automatically creates a session if needed.
     #' The text is first checked for credentials and handled per
     #' `credential_action` (see [hal_configure()]). If the prompt times out,
-    #' or a callback or permission policy errors, while the CLI is still
-    #' running the turn, hal stops the turn as `$cancel()` does, then
-    #' re-raises the error.
+    #' or an `on_text`, `on_tool_call` or `on_thought` callback errors, while
+    #' the CLI is still running the turn, hal stops the turn as `$cancel()`
+    #' does, then re-raises the error.
     #'
     #' @param text The prompt text.
     #' @param timeout Timeout in seconds.
@@ -310,7 +309,6 @@ HalClient <- R6::R6Class(
       )
 
       private$send_ndjson(msg)
-      private$turn_open <- TRUE
       on.exit(private$current_prompt_id <- NULL)
       tryCatch(
         private$receive_prompt_response(id = id, timeout = timeout),
@@ -324,11 +322,11 @@ HalClient <- R6::R6Class(
           partial
         },
         error = function(e) {
-          # A timeout, or an error in a callback or permission policy, while
-          # the CLI is still running the turn: stop it the same way as
-          # Ctrl+C, so its late output does not reach the next prompt (#29).
-          # An ACP error response already closed the turn.
-          if (isTRUE(private$turn_open)) {
+          # A timeout, or an error in a callback, while the CLI is still
+          # running the turn: stop it the same way as Ctrl+C, so its late
+          # output does not reach the next prompt (#29). An ACP error
+          # response (hal_acp_error) means the CLI already ended the turn.
+          if (!inherits(e, "hal_acp_error")) {
             tryCatch(private$cancel_turn(id), error = function(e2) NULL)
           }
           stop(e)
@@ -544,7 +542,6 @@ HalClient <- R6::R6Class(
     quiet = FALSE,
     session_id = NULL,
     read_buffer = "",
-    turn_open = FALSE,
     pending = list(),
     generation = 0L,
     cancel_timeout = 5,
@@ -761,13 +758,12 @@ HalClient <- R6::R6Class(
 
             # Final response with matching id
             if (!is.null(obj$id) && obj$id == id) {
-              # Answered, even if with an error: the turn is over.
-              private$turn_open <- FALSE
               if (!is.null(obj$error)) {
+                # Classed: the turn is over, so prompt() does not cancel it.
                 cli::cli_abort(c(
                   "Copilot ACP error",
                   "x" = paste0("[", obj$error$code, "] ", obj$error$message)
-                ))
+                ), class = c("hal_acp_error", "hal_error"))
               }
               resp <- hal_response(
                 text = paste0(text_parts, collapse = ""),
@@ -817,12 +813,15 @@ HalClient <- R6::R6Class(
     # Responds with the selected option based on permission_policy.
     handle_permission_request = function(obj) {
       req_id <- obj$id
-      # Answer the CLI even if the user interrupts an "ask" prompt (Ctrl+C):
-      # otherwise it keeps waiting on this request and later prompts stall.
-      # The calling handler runs, then the interrupt carries on unwinding.
+      # Answer the CLI even if the user interrupts an "ask" prompt (Ctrl+C),
+      # or an error escapes it: otherwise it keeps waiting on this request,
+      # and the cancel that follows (#29) cannot finish the turn. The calling
+      # handler runs, then the condition carries on unwinding.
+      answer_cancelled <- function(cnd) private$send_permission_outcome(req_id, NULL)
       option_id <- withCallingHandlers(
         .hal_acp_permission_option(private$permission_policy, obj$params),
-        interrupt = function(cnd) private$send_permission_outcome(req_id, NULL)
+        interrupt = answer_cancelled,
+        error = answer_cancelled
       )
       private$send_permission_outcome(req_id, option_id)
       option_id <- option_id %||% "cancelled"
@@ -945,8 +944,6 @@ HalClient <- R6::R6Class(
     # presses Ctrl+C again, restart the CLI: the old turn's output cannot
     # be told apart from a new turn's, so a turn left running would leak.
     cancel_turn = function(id) {
-      # Drained, restarted, or the CLI is gone: either way the turn is over.
-      on.exit(private$turn_open <- FALSE, add = TRUE)
       if (is.null(private$session_id) || is.null(private$process) ||
           !private$process$is_alive()) {
         return(invisible(FALSE))

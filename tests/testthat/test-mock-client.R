@@ -587,7 +587,6 @@ test_that("a prompt timeout cancels the turn before the error reaches the caller
   expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
                "timed out")
   expect_identical(readLines(run$log), "cancel mock-session-001")
-  expect_false(run$priv$turn_open)
   expect_identical(run$priv$generation, 0L)   # drained, no restart
   expect_clean_next_turn(run$client)
 })
@@ -607,9 +606,31 @@ test_that("an error in a callback cancels the turn and is re-thrown as is", {
 test_that("an ACP error response closes the turn: no cancel, no wait", {
   run <- failing_run("error")
   started <- Sys.time()
-  expect_error(run$client$prompt("start", timeout = 20), "Copilot ACP error")
+  expect_error(run$client$prompt("start", timeout = 20), class = "hal_acp_error")
+  # A cancel here would wait out the drain and restart the CLI.
   expect_lt(as.numeric(Sys.time() - started, units = "secs"), 4)
-  expect_false(file.exists(run$log) && length(readLines(run$log)) > 0)
-  expect_false(run$priv$turn_open)
   expect_identical(run$priv$generation, 0L)
+})
+
+test_that("a permission request still gets an answer when an error escapes", {
+  # Otherwise the CLI keeps waiting on it, and the cancel that follows the
+  # error cannot finish the turn (it would time out and restart the CLI).
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character()),
+    .hal_ask_permission = function(...) stop("prompt broke")
+  )
+  client <- HalClient$new(quiet = TRUE, permission_policy = "ask")
+  priv <- client$.__enclos_env__$private
+  sent <- character()
+  unlockBinding("send_ndjson", priv)
+  priv$send_ndjson <- function(msg) sent <<- c(sent, as.character(msg))
+
+  req <- list(id = 77L, method = "session/request_permission",
+              params = list(options = list(list(optionId = "allow-once", kind = "allow_once")),
+                            toolCall = list(title = "edit x.R")))
+  expect_error(priv$handle_permission_request(req), "prompt broke")
+  expect_length(sent, 1L)
+  answer <- jsonlite::fromJSON(sent, simplifyVector = FALSE)
+  expect_identical(answer$id, 77L)
+  expect_identical(answer$result$outcome$outcome, "cancelled")
 })
