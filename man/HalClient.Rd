@@ -220,6 +220,8 @@ Custom tools are configured via \code{--additional-mcp-config} at CLI startup
 
 Sends \code{session/prompt} and reads \code{session/update} notifications until
 the final response arrives. Automatically creates a session if needed.
+The text is first checked for credentials and handled per
+\code{credential_action} (see \code{\link[=hal_configure]{hal_configure()}}).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalClient$prompt(text, timeout = NULL)}

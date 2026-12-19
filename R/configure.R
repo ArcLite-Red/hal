@@ -140,10 +140,11 @@
 #'   `eval(parse(text = ...))` reach the same functions, and reading files is
 #'   not blocked.
 #' - **`credential_action` checks only what passes through hal.** It scans
-#'   prompts sent by `hal()`, `hal_ask()`, `hal_do()`, `hal_excel()` and
-#'   `HalChat$chat()`, and `eval_r` output, against a fixed set of key formats
+#'   prompts sent by `hal()`, `hal_ask()`, `hal_do()`, `hal_excel()`,
+#'   `HalChat$chat()` and `hal_client()$prompt()` (not on the deprecated
+#'   vscode backend), and `eval_r` output, against a fixed set of key formats
 #'   and the values of common secret environment variables. It misses secrets
-#'   in other formats, text sent with `hal_client()$prompt()`, the output of
+#'   in other formats, the output of
 #'   tools you register (`hal_register_tool()` and the like), the images
 #'   `eval_r` returns, and whatever the CLI's built-in tools read and send.
 #' - **`eval_timeout` can be exceeded.** It uses [setTimeLimit()], which R

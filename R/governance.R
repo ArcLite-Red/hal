@@ -273,9 +273,14 @@
 
 #' Scan a prompt and mark it as scanned
 #'
-#' For callers that scan before `HalChat$chat()` (to fail before a worker
-#' starts, or outside their own error handling). The mark tells `$chat()` not
-#' to scan, and warn, a second time.
+#' For callers that scan before `HalChat$chat()` or a backend's `prompt()`
+#' (to fail before a worker starts, or outside their own error handling).
+#' The mark tells `$chat()` and the backends' `prompt()`
+#' (`.hal_scan_unless_scanned()`) not to scan, and warn, a second time.
+#' `.hal_mark_scanned()` sets the same mark without scanning.
+#'
+#' A mark skips the scan, so mark only text that was scanned, and re-scan
+#' anything added to it afterwards.
 #'
 #' @param text Character string to scan.
 #' The mark is a private environment compared by identity, not a flag:
@@ -285,14 +290,32 @@
 #' @keywords internal
 #' @noRd
 .hal_scan_prompt <- function(text) {
-  out <- .hal_scan_outbound(text)
-  attr(out, "hal_scanned") <- .hal_scanned_mark
-  out
+  .hal_mark_scanned(.hal_scan_outbound(text))
+}
+
+#' Mark text as already scanned, for a caller that scanned its parts itself
+#' (HalChat$chat() scans the message and the system prompt separately).
+#' @keywords internal
+#' @noRd
+.hal_mark_scanned <- function(text) {
+  attr(text, "hal_scanned") <- .hal_scanned_mark
+  text
+}
+
+#' Scan text a backend is about to send, unless a caller already scanned
+#' and marked it. The one place every prompt passes through, so
+#' hal_client()$prompt() is covered too. Returns plain text (mark dropped).
+#' @keywords internal
+#' @noRd
+.hal_scan_unless_scanned <- function(text) {
+  if (!.hal_is_scanned(text)) text <- .hal_scan_outbound(text)
+  as.vector(text)
 }
 
 .hal_scanned_mark <- new.env(parent = emptyenv())
 
-#' Was `x` marked by `.hal_scan_prompt()`?
+#' Was `x` marked as scanned (by `.hal_scan_prompt()` or
+#' `.hal_mark_scanned()`)?
 #' @keywords internal
 #' @noRd
 .hal_is_scanned <- function(x) {

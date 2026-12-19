@@ -122,7 +122,7 @@ hal_ask <- function(.data, ...) {
 
   # Governance: credential scan before anything is sent (block aborts here,
   # before a disposable session is created; redact returns cleaned text)
-  augmented_prompt <- .hal_scan_outbound(augmented_prompt)
+  augmented_prompt <- .hal_scan_prompt(augmented_prompt)
 
   # Use existing client with a temporary session (fast, no new process)
   session <- .hal_ensure_session()
@@ -146,11 +146,16 @@ hal_ask <- function(.data, ...) {
   if (swap_failed) {
     return(if (standalone) invisible(NULL) else invisible(.data))
   }
+  # Always restore the original session, even "none" (then the next hal()
+  # starts its own rather than continuing in the disposable one), and also
+  # when a credential block is re-thrown below.
+  on.exit(client$restore_session(saved_sid), add = TRUE)
 
   # Send prompt on the disposable session, then restore
   response_text <- tryCatch(
     client$prompt(augmented_prompt),
     error = function(e) {
+      .hal_rethrow_credential_error(e)
       cli::cli_warn(
         "hal_ask: LLM request failed: {e$message}",
         class = c("hal_ask_warning", "hal_warning")
@@ -159,9 +164,6 @@ hal_ask <- function(.data, ...) {
     }
   )
 
-  # Always restore the original session, even "none": then the next hal()
-  # starts its own rather than continuing in the disposable one.
-  client$restore_session(saved_sid)
 
   if (is.null(response_text)) {
     return(if (standalone) invisible(NULL) else invisible(.data))
