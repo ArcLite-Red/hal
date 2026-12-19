@@ -1,5 +1,10 @@
 # hal (development version)
 
+* `credential_action` now also covers text sent with `hal_client()$prompt()`
+  on the copilot and claude backends. The scan runs in each backend's
+  `prompt()`, so every prompt is checked once, whichever function sent it
+  (#15).
+
 * On the copilot backend, Ctrl+C or `$cancel()` during a prompt now stops the
   agent's turn. Before, hal stopped listening but the Copilot CLI kept
   running it, so later tool calls and permission requests leaked into the

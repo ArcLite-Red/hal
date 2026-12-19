@@ -128,7 +128,9 @@ HalChat <- R6::R6Class(
         private$mode_applied <- TRUE
       }
 
-      response <- private$client$prompt(prompt, timeout = timeout)
+      # Both parts were scanned above; mark it so the client does not scan
+      # (and warn) again.
+      response <- private$client$prompt(.hal_mark_scanned(prompt), timeout = timeout)
 
       # Echo tool calls if echo is "all"
       if (private$echo == "all" && length(response$tool_calls) > 0) {

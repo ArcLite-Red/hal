@@ -188,10 +188,11 @@ when a denied name is written as the function being called (\code{system()},
 \code{eval(parse(text = ...))} reach the same functions, and reading files is
 not blocked.
 \item \strong{\code{credential_action} checks only what passes through hal.} It scans
-prompts sent by \code{hal()}, \code{hal_ask()}, \code{hal_do()}, \code{hal_excel()} and
-\code{HalChat$chat()}, and \code{eval_r} output, against a fixed set of key formats
+prompts sent by \code{hal()}, \code{hal_ask()}, \code{hal_do()}, \code{hal_excel()},
+\code{HalChat$chat()} and \code{hal_client()$prompt()} (not on the deprecated
+vscode backend), and \code{eval_r} output, against a fixed set of key formats
 and the values of common secret environment variables. It misses secrets
-in other formats, text sent with \code{hal_client()$prompt()}, the output of
+in other formats, the output of
 tools you register (\code{hal_register_tool()} and the like), the images
 \code{eval_r} returns, and whatever the CLI's built-in tools read and send.
 \item \strong{\code{eval_timeout} can be exceeded.} It uses \code{\link[=setTimeLimit]{setTimeLimit()}}, which R

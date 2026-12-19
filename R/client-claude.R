@@ -98,13 +98,17 @@ HalClientClaude <- R6::R6Class(
       invisible(list(sessionId = private$session_id))
     },
 
-    #' @description Send a prompt and collect the streamed response.
+    #' @description Send a prompt and collect the streamed response. The text
+    #'   is first checked for credentials and handled per `credential_action`
+    #'   (see [hal_configure()]).
     #' @param text Prompt text.
     #' @param timeout Seconds before aborting. `NULL` (default) resolves to
     #'   `hal.prompt_timeout_cold` (default 180) on the session-creating call
     #'   and `hal.prompt_timeout` (default 60) on resumed turns -- Windows
     #'   cold spawn + AV scan + cold Claude session can exceed 60s.
     prompt = function(text, timeout = NULL) {
+      # Governance: credential_action applies to whatever is sent (#15).
+      text <- .hal_scan_unless_scanned(text)
       if (is.null(timeout)) {
         timeout <- if (!private$session_created) {
           getOption("hal.prompt_timeout_cold", 180)

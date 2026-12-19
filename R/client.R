@@ -268,12 +268,16 @@ HalClient <- R6::R6Class(
     #'
     #' Sends `session/prompt` and reads `session/update` notifications until
     #' the final response arrives. Automatically creates a session if needed.
+    #' The text is first checked for credentials and handled per
+    #' `credential_action` (see [hal_configure()]).
     #'
     #' @param text The prompt text.
     #' @param timeout Timeout in seconds.
     #' @return A `hal_response` with `text`, `stop_reason`, `tool_calls`,
     #'   `thoughts`, and `events`.
     prompt = function(text, timeout = NULL) {
+      # Governance: credential_action applies to whatever is sent (#15).
+      text <- .hal_scan_unless_scanned(text)
       if (is.null(timeout)) timeout <- getOption("hal.prompt_timeout", 60)
       # Messages left over from a prompt that failed (timeout, error) belong
       # to that turn, not this one: drop them, as hal did before the queue.

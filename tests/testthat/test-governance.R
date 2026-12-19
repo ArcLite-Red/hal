@@ -222,3 +222,63 @@ test_that("hal_excel() lets a credential block through its worker handler", {
     class = "hal_credential_error"
   )
 })
+
+# =============================================================================
+# The low-level clients scan too (#15)
+# =============================================================================
+
+test_that("hal_client()$prompt() blocks a credential on copilot", {
+  client <- mock_client("echo")
+  withr::defer(client$stop())
+  withr::local_options(hal.credential_action = "block")
+  expect_error(client$prompt(paste("my token is", fake_pat)),
+               class = "hal_credential_error")
+})
+
+test_that("hal_client()$prompt() redacts before sending, on copilot and claude", {
+  withr::local_options(hal.credential_action = "redact")
+  for (make in list(function() mock_client("echo"),
+                    function() mock_claude_client("echo"))) {
+    client <- make()
+    withr::defer(client$stop())
+    expect_warning(res <- client$prompt(paste("my token is", fake_pat)),
+                   class = "hal_credential_warning")
+    # The echo mocks send back what they received.
+    expect_no_match(res$text, fake_pat, fixed = TRUE)
+    expect_match(res$text, "[REDACTED]", fixed = TRUE)
+  }
+})
+
+test_that("the claude client blocks a credential before starting the CLI", {
+  client <- mock_claude_client("echo")
+  withr::defer(client$stop())
+  withr::local_options(hal.credential_action = "block")
+  expect_error(client$prompt(paste("my token is", fake_pat)),
+               class = "hal_credential_error")
+  expect_null(client$.__enclos_env__$private$process)
+})
+
+test_that("hal_ask() scans once, though the backend scans too", {
+  withr::local_options(hal.credential_action = "warn")
+  fake_client <- list(
+    swap_session = function() "sid",
+    restore_session = function(sid) invisible(NULL),
+    get_session_id = function() "sid",
+    # Stand-in for a backend prompt(): scans unless already marked.
+    prompt = function(p) { hal:::.hal_scan_unless_scanned(p); "ok" }
+  )
+  fake_session <- list(chat = list(get_client = function() fake_client))
+  local_mocked_bindings(
+    .hal_ensure_session = function(...) fake_session,
+    .hal_display_response = function(...) invisible(NULL)
+  )
+  n <- 0L
+  withCallingHandlers(
+    hal_ask(paste("my token is", fake_pat), "summarize this"),
+    hal_credential_warning = function(w) {
+      n <<- n + 1L
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_identical(n, 1L)
+})

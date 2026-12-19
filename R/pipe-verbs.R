@@ -122,7 +122,7 @@ hal_ask <- function(.data, ...) {
 
   # Governance: credential scan before anything is sent (block aborts here,
   # before a disposable session is created; redact returns cleaned text)
-  augmented_prompt <- .hal_scan_outbound(augmented_prompt)
+  augmented_prompt <- .hal_scan_prompt(augmented_prompt)
 
   # Use existing client with a temporary session (fast, no new process)
   session <- .hal_ensure_session()

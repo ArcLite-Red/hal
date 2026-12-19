@@ -285,9 +285,26 @@
 #' @keywords internal
 #' @noRd
 .hal_scan_prompt <- function(text) {
-  out <- .hal_scan_outbound(text)
-  attr(out, "hal_scanned") <- .hal_scanned_mark
-  out
+  .hal_mark_scanned(.hal_scan_outbound(text))
+}
+
+#' Mark text as already scanned, for a caller that scanned its parts itself
+#' (HalChat$chat() scans the message and the system prompt separately).
+#' @keywords internal
+#' @noRd
+.hal_mark_scanned <- function(text) {
+  attr(text, "hal_scanned") <- .hal_scanned_mark
+  text
+}
+
+#' Scan text a backend is about to send, unless a caller already scanned
+#' and marked it. The one place every prompt passes through, so
+#' hal_client()$prompt() is covered too. Returns plain text (mark dropped).
+#' @keywords internal
+#' @noRd
+.hal_scan_unless_scanned <- function(text) {
+  if (!.hal_is_scanned(text)) text <- .hal_scan_outbound(text)
+  as.vector(text)
 }
 
 .hal_scanned_mark <- new.env(parent = emptyenv())
