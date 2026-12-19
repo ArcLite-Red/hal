@@ -147,10 +147,13 @@ HalClientClaude <- R6::R6Class(
 
       if (length(private$registered_tools) > 0 &&
           !is.null(private$mcp_config_path)) {
-        args <- c(args,
-          "--mcp-config", private$mcp_config_path,
-          "--strict-mcp-config"
-        )
+        args <- c(args, "--mcp-config", private$mcp_config_path)
+        # Strict hides the user's own Claude Code MCP servers. Skip it when
+        # permission_prompt is hal's only tool, so an "ask" or function
+        # policy does not change which tools the model sees.
+        if (!identical(names(private$registered_tools), "permission_prompt")) {
+          args <- c(args, "--strict-mcp-config")
+        }
         # Pre-approve our MCP tools so bypassPermissions or default mode
         # passes them through without inline permission round-trips.
         tool_names <- paste0("mcp__r-tools__", names(private$registered_tools))
@@ -390,15 +393,9 @@ HalClientClaude <- R6::R6Class(
         private$registered_tools[["permission_prompt"]] <-
           .hal_permission_prompt_tool_def()
       }
-      if (is.null(private$ipc_dir)) {
-        # Owner-only, as in .hal_ensure_eval_tools(): the directory carries
-        # requests the parent session acts on.
-        private$ipc_dir <- tempfile("hal_ipc_")
-        dir.create(private$ipc_dir, recursive = TRUE, showWarnings = FALSE,
-                   mode = "0700")
-      }
+      if (is.null(private$ipc_dir)) private$ipc_dir <- .hal_new_ipc_dir()
       if (is.null(private$ipc_permission_fn)) {
-        policy <- if (is.function(p)) p else .hal_ask_policy
+        policy <- .hal_policy_fn(p)
         private$ipc_permission_fn <- function(request) {
           .hal_ipc_permission_fn(request, policy = policy)
         }

@@ -124,6 +124,19 @@
   if (decision$allow) "allow" else "deny"
 }
 
+#' The function the Claude permission_prompt bridge asks for a policy.
+#'
+#' @param policy A permission_policy value.
+#' @return The function itself, `.hal_ask_policy` for `"ask"`, or `NULL`
+#'   for the string policies that map to `--permission-mode` instead.
+#' @keywords internal
+#' @noRd
+.hal_policy_fn <- function(policy) {
+  if (is.function(policy)) return(policy)
+  if (identical(policy, "ask")) return(.hal_ask_policy)
+  NULL
+}
+
 #' Choose the ACP option to answer a Copilot `session/request_permission`.
 #'
 #' @param policy The client's permission_policy: "auto-allow", "auto-deny",

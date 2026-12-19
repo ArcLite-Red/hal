@@ -70,13 +70,7 @@
   # bridge (and any other IPC handler) can find the user's callback. "ask"
   # goes through the same bridge as .hal_ask_policy. Other string policies
   # map to CLI flags directly.
-  session$permission_policy_fn <- if (is.function(perm)) {
-    perm
-  } else if (identical(perm, "ask")) {
-    .hal_ask_policy
-  } else {
-    NULL
-  }
+  session$permission_policy_fn <- .hal_policy_fn(perm)
 
   # Helper: close active thought block (called on thought->tool or thought->text)
   close_thought <- function() {

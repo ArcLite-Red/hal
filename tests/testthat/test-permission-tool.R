@@ -649,7 +649,8 @@ prompt_args <- function(client) {
 }
 
 test_that("a standalone claude client with ask or a function sets up the bridge", {
-  for (p in list("ask", function(params) "allow")) {
+  # One function call per client, so each defer stops its own client.
+  check <- function(p) {
     client <- mock_claude_client("basic", permission_policy = p)
     withr::defer(client$stop())
     args <- prompt_args(client)
@@ -674,10 +675,12 @@ test_that("a standalone claude client with ask or a function sets up the bridge"
     expect_false(dir.exists(dir))
     expect_null(priv$ipc_permission_fn)
   }
+  check("ask")
+  check(function(params) "allow")
 })
 
 test_that("auto-allow and auto-deny claude clients get no bridge", {
-  for (p in c("auto-allow", "auto-deny")) {
+  check <- function(p) {
     client <- mock_claude_client("basic", permission_policy = p)
     withr::defer(client$stop())
     args <- prompt_args(client)
@@ -685,6 +688,40 @@ test_that("auto-allow and auto-deny claude clients get no bridge", {
     expect_false("--mcp-config" %in% args)
     expect_null(client$.__enclos_env__$private$ipc_dir)
   }
+  check("auto-allow")
+  check("auto-deny")
+})
+
+test_that("the bridge alone keeps the user's MCP servers; hal tools stay strict", {
+  # --strict-mcp-config hides the user's Claude Code MCP servers, so an
+  # "ask" policy on its own must not add it.
+  client <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(client$stop())
+  expect_false("--strict-mcp-config" %in% prompt_args(client))
+
+  other <- mock_claude_client("basic", permission_policy = "ask")
+  withr::defer(other$stop())
+  other$register_tools(list(eval_r = hal:::.hal_eval_r_tool_def()))
+  args <- prompt_args(other)
+  expect_true("--strict-mcp-config" %in% args)
+})
+
+test_that("an IPC directory that cannot be created is an error", {
+  expect_error(
+    hal:::.hal_new_ipc_dir(create = function(...) FALSE),
+    class = "hal_ipc_error"
+  )
+  dir <- hal:::.hal_new_ipc_dir()
+  withr::defer(unlink(dir, recursive = TRUE))
+  expect_true(dir.exists(dir))
+})
+
+test_that(".hal_policy_fn maps policies to the bridge's function", {
+  f <- function(params) "allow"
+  expect_identical(hal:::.hal_policy_fn(f), f)
+  expect_identical(hal:::.hal_policy_fn("ask"), hal:::.hal_ask_policy)
+  expect_null(hal:::.hal_policy_fn("auto-allow"))
+  expect_null(hal:::.hal_policy_fn("auto-deny"))
 })
 
 test_that("a standalone claude client answers with its own policy", {
