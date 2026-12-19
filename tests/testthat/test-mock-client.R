@@ -391,6 +391,7 @@ test_that("a second Ctrl+C during the drain restarts the CLI at once", {
         pressed <<- TRUE
         rlang::interrupt()
       }
+      0L  # like the real one: number of requests answered
     }
   }
   started <- Sys.time()
@@ -567,4 +568,132 @@ test_that("stop() kills the whole process tree", {
   priv$started <- TRUE
   client$stop()
   expect_identical(killed, "kill_tree")
+})
+
+# =============================================================================
+# A prompt that fails while the turn is open cancels it too (#29)
+# =============================================================================
+
+# A mock client logging to its own file; the turn waits for session/cancel.
+failing_run <- function(scenario = "cancel", on_text = NULL) {
+  log <- withr::local_tempfile(.local_envir = parent.frame())
+  withr::local_envvar(HAL_MOCK_LOG = log, .local_envir = parent.frame())
+  client <- mock_client(scenario, on_text = on_text)
+  withr::defer(client$stop(), envir = parent.frame())
+  list(client = client, log = log, priv = client$.__enclos_env__$private)
+}
+
+test_that("a prompt timeout cancels the turn before the error reaches the caller", {
+  run <- failing_run()
+  expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
+               "timed out")
+  expect_identical(readLines(run$log), "cancel mock-session-001")
+  expect_identical(run$priv$generation, 0L)   # drained, no restart
+  expect_clean_next_turn(run$client)
+})
+
+test_that("an error in a callback cancels the turn and is re-thrown as is", {
+  run <- failing_run(on_text = function(chunk) {
+    if (identical(chunk, "Working")) {
+      rlang::abort("callback broke", class = "my_callback_error")
+    }
+  })
+  expect_error(suppressMessages(run$client$prompt("start", timeout = 20)),
+               class = "my_callback_error")
+  expect_identical(readLines(run$log), "cancel mock-session-001")
+  expect_clean_next_turn(run$client)
+})
+
+test_that("an ACP error response closes the turn: no cancel, no wait", {
+  run <- failing_run("error")
+  started <- Sys.time()
+  expect_error(run$client$prompt("start", timeout = 20), class = "hal_acp_error")
+  # A cancel here would wait out the drain and restart the CLI.
+  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 4)
+  expect_identical(run$priv$generation, 0L)
+})
+
+test_that("a permission request still gets an answer when an error escapes", {
+  # Otherwise the CLI keeps waiting on it, and the cancel that follows the
+  # error cannot finish the turn (it would time out and restart the CLI).
+  local_mocked_bindings(
+    find_hal_cli = function(...) list(command = "fake", prefix_args = character()),
+    .hal_ask_permission = function(...) stop("prompt broke")
+  )
+  client <- HalClient$new(quiet = TRUE, permission_policy = "ask")
+  priv <- client$.__enclos_env__$private
+  sent <- character()
+  unlockBinding("send_ndjson", priv)
+  priv$send_ndjson <- function(msg) sent <<- c(sent, as.character(msg))
+
+  req <- list(id = 77L, method = "session/request_permission",
+              params = list(options = list(list(optionId = "allow-once", kind = "allow_once")),
+                            toolCall = list(title = "edit x.R")))
+  expect_error(priv$handle_permission_request(req), "prompt broke")
+  expect_length(sent, 1L)
+  answer <- jsonlite::fromJSON(sent, simplifyVector = FALSE)
+  expect_identical(answer$id, 77L)
+  expect_identical(answer$result$outcome$outcome, "cancelled")
+})
+
+test_that("after an error, a turn that will not stop warns instead of restarting", {
+  # Option B (#29): an error or timeout is not a deliberate stop, so the CLI
+  # and its conversation are kept; only Ctrl+C restarts.
+  run <- failing_run("cancel_slow")
+  run$priv$cancel_timeout <- 1
+  sid <- NULL
+  expect_warning(
+    expect_error(suppressMessages({
+      run$client$new_session()
+      sid <- run$client$get_session_id()
+      run$client$prompt("start", timeout = 1)
+    }), "timed out"),
+    class = "hal_cancel_warning"
+  )
+  expect_identical(run$priv$generation, 0L)
+  expect_identical(run$client$get_session_id(), sid)
+})
+
+test_that("time spent running eval_r does not count toward the prompt timeout", {
+  run <- failing_run()
+  ipc_dir <- withr::local_tempdir()
+  ran <- character()
+  run$client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- c(ran, code)
+    if (identical(code, "first")) {
+      Sys.sleep(1.5)   # longer than the 1 s timeout below
+      # The model asks again; this only runs if the deadline was restarted.
+      writeLines(as.character(jsonlite::toJSON(
+        list(id = "e2", kind = "eval", code = "second"), auto_unbox = TRUE
+      )), file.path(ipc_dir, "request-e2.json"))
+    }
+    list(result = "ok", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "e1", kind = "eval", code = "first"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-e1.json"))
+
+  expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
+               "timed out")
+  expect_identical(ran, c("first", "second"))
+})
+
+test_that("after an error, a second Ctrl+C during the wait still restarts the CLI", {
+  run <- failing_run("cancel_slow")
+  run$priv$cancel_timeout <- 30
+  pressed <- FALSE
+  unlockBinding("process_ipc", run$priv)
+  run$priv$process_ipc <- function(refuse = FALSE) {
+    if (refuse && !pressed) {   # stand-in for the user pressing Ctrl+C
+      pressed <<- TRUE
+      rlang::interrupt()
+    }
+    0L
+  }
+  expect_warning(
+    expect_error(suppressMessages(run$client$prompt("start", timeout = 1)),
+                 "timed out"),
+    "restarted"
+  )
+  expect_identical(run$priv$generation, 1L)
 })
