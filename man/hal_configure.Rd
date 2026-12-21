@@ -38,7 +38,9 @@ hal_configure(
 
 \item{default_model}{Character; default model identifier, for every
 backend. Overrides the \verb{HAL_MODEL_*} environment variables; see
-"Defaults from .Renviron".}
+"Defaults from .Renviron". Copilot retires model ids over time; see
+\code{\link[=hal_models]{hal_models()}} for the current list and \link{HalClient} (\code{new_session()})
+for the warning hal gives when a requested model is not offered.}
 
 \item{system_prompt}{Character; custom system prompt. Use \code{NULL} to keep
 the current prompt. The placeholder \code{{user}} is replaced with the

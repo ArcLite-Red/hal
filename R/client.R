@@ -1,3 +1,6 @@
+# Model ids already warned about this R session (see check_model()).
+.hal_model_warned <- new.env(parent = emptyenv())
+
 #' GitHub Copilot SDK Client
 #'
 #' @description
@@ -227,6 +230,11 @@ HalClient <- R6::R6Class(
     #' Custom tools are configured via `--additional-mcp-config` at CLI startup
     #' (not via `mcpServers` in this call, which is broken per CLI issue #1040).
     #'
+    #' If the client asked for a model (`--model`) that the new session does
+    #' not list and does not use, it warns (class `hal_model_warning`, once
+    #' per R session per model id), naming the model the session uses
+    #' instead. hal does not pick a replacement; see [hal_models()].
+    #'
     #' @param cwd Working directory to report to the server.
     #' @param timeout Timeout in seconds.
     #' @return The session result (session ID, available models, modes).
@@ -245,6 +253,7 @@ HalClient <- R6::R6Class(
       )
 
       private$session_id <- result$sessionId
+      private$check_model(result)
 
       if (!private$quiet) {
         current_model <- result$models$currentModelId
@@ -565,6 +574,36 @@ HalClient <- R6::R6Class(
     ipc_dir = NULL,
     ipc_eval_fn = NULL,
     ipc_permission_fn = NULL,
+
+    # Tell the user, once per R session per model id, when the model hal
+    # asked for is not in the session's model list: Copilot retires ids (it
+    # dropped claude-sonnet-4.6), and a stale default or HAL_MODEL_COPILOT
+    # otherwise fails or falls back with no explanation. Detect and tell
+    # only: hal does not pick a replacement (models differ in premium cost).
+    check_model = function(result) {
+      wanted <- private$model_id
+      # Once per R session per model id: hal_do() workers, hal_models() and
+      # hal_reset() each build a new client.
+      if (!is.character(wanted) || length(wanted) != 1L || is.na(wanted) ||
+          !nzchar(wanted) || isTRUE(.hal_model_warned[[wanted]])) {
+        return(invisible())
+      }
+      ids <- vapply(result$models$availableModels %||% list(),
+                    function(m) as.character(m$modelId %||% NA_character_),
+                    character(1))
+      current <- result$models$currentModelId
+      # Listed, or in use anyway (an unlisted preview id the CLI accepted).
+      if (!length(ids) || wanted %in% ids || identical(current, wanted)) {
+        return(invisible())
+      }
+      .hal_model_warned[[wanted]] <- TRUE
+      current <- current %||% "Copilot's default"
+      cli::cli_warn(c(
+        "!" = "Model {.val {wanted}} is not available on Copilot; this session uses {.val {current}}.",
+        "i" = "Choose one from {.code hal_models()} and change the setting {.val {wanted}} came from; {.code hal_status()} shows where your model is set."
+      ), class = c("hal_model_warning", "hal_warning"))
+      invisible()
+    },
 
     next_id = function() {
       private$request_id <- private$request_id + 1L
