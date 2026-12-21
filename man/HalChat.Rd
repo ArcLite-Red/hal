@@ -292,7 +292,10 @@ Useful from Shiny observers, callbacks, or a second R session.
 On the copilot backend, this also stops the agent's turn in the CLI;
 if the CLI does not stop within 5 seconds, hal restarts it and the
 model no longer remembers the conversation (see \link{HalClient}
-\verb{$cancel()}).
+\verb{$cancel()}). On the claude backend, it ends the CLI and the tools it
+started (such as a running Bash command); the session stays
+resumable. On both, \code{eval_r} requests the stopped turn had already
+sent are refused rather than run.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalChat$cancel()}

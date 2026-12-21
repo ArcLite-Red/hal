@@ -186,10 +186,16 @@ HalClientClaude <- R6::R6Class(
       resp <- tryCatch(
         private$receive_stream(timeout = timeout),
         interrupt = function(cnd) {
-          private$cancelled <- TRUE
           private$stop_turn()
           cli::cli_inform(c("!" = "Prompt interrupted."))
           private$partial_response %||% hal_response(stop_reason = "interrupted")
+        },
+        error = function(e) {
+          # A timeout, or an error in a callback: stop the turn too, so its
+          # tools and late eval_r requests do not outlive it (as on copilot,
+          # #29). The session stays resumable: the CLI keeps it by id.
+          private$stop_turn()
+          stop(e)
         }
       )
 
@@ -202,7 +208,6 @@ HalClientClaude <- R6::R6Class(
 
     #' @description Cancel an in-flight prompt.
     cancel = function() {
-      private$cancelled <- TRUE
       private$stop_turn()
       invisible(self)
     },
@@ -704,16 +709,21 @@ HalClientClaude <- R6::R6Class(
       invisible()
     },
 
-    # Stop the running turn (Ctrl+C or cancel()). Kill the whole process
-    # tree: `claude -p` runs its tools (a Bash command, the MCP server that
-    # serves eval_r) as children, which kill() would leave running. Then
-    # refuse any eval_r request already written, so it does not run on the
-    # next prompt (as the copilot client does since #28).
+    # Stop the running turn (Ctrl+C, cancel(), or an error in prompt()).
+    # Kill the whole process tree: `claude -p` runs its tools (a Bash
+    # command, the MCP server that serves eval_r) as children, which kill()
+    # would leave running. kill_tree() finds them even if `claude` itself
+    # has already exited, so it is not gated on is_alive(). Then refuse any
+    # eval_r request already written, so it does not run on the next prompt
+    # (as the copilot client does since #28). Each step is guarded: a
+    # failure here must not replace the partial response or the original
+    # error.
     stop_turn = function() {
-      if (!is.null(private$process) && private$process$is_alive()) {
-        private$process$kill_tree()
+      private$cancelled <- TRUE
+      if (!is.null(private$process)) {
+        tryCatch(private$process$kill_tree(), error = function(e) NULL)
       }
-      private$process_ipc(refuse = TRUE)
+      tryCatch(private$process_ipc(refuse = TRUE), error = function(e) NULL)
       invisible()
     },
 

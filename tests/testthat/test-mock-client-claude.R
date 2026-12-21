@@ -439,3 +439,49 @@ test_that("Ctrl+C during a claude prompt stops the turn the same way", {
   expect_identical(res$stop_reason, "interrupted")
   expect_identical(stopped, 1L)
 })
+
+test_that("an error during a claude prompt stops the turn and is re-raised as is", {
+  stopped <- 0L
+  client <- mock_claude_client("basic", on_text = function(chunk) {
+    rlang::abort("callback broke", class = "my_callback_error")
+  })
+  withr::defer(client$stop())
+  priv <- client$.__enclos_env__$private
+  original <- priv$stop_turn
+  unlockBinding("stop_turn", priv)
+  priv$stop_turn <- function() {
+    stopped <<- stopped + 1L
+    original()
+  }
+  expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+               class = "my_callback_error")
+  expect_identical(stopped, 1L)
+})
+
+test_that("stopping kills the tree even after claude itself has exited", {
+  # Its children (MCP server, a Bash tool) can outlive it.
+  client <- mock_claude_client("basic")
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() FALSE,
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  client$cancel()
+  expect_identical(killed, "kill_tree")
+})
+
+test_that("a failing kill_tree() does not stop the refusal or raise an error", {
+  client <- mock_claude_client("basic")
+  priv <- client$.__enclos_env__$private
+  priv$process <- list(is_alive = function() TRUE,
+                       kill_tree = function() stop("ps not available"))
+  ipc_dir <- withr::local_tempdir()
+  client$set_ipc(ipc_dir, eval_fn = function(code) list(result = "ran", error = NULL))
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "late", kind = "eval", code = "1"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-late.json"))
+
+  expect_no_error(client$cancel())
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-late.json")))
+  expect_match(resp$error, "stopped")
+  expect_true(priv$cancelled)
+})
