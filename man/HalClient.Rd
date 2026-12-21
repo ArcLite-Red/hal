@@ -194,6 +194,11 @@ state server-side. Automatically performs the handshake if needed.
 
 Custom tools are configured via \code{--additional-mcp-config} at CLI startup
 (not via \code{mcpServers} in this call, which is broken per CLI issue #1040).
+
+If the client asked for a model (\code{--model}) that the new session does
+not list and does not use, it warns (class \code{hal_model_warning}, once
+per R session per model id), naming the model the session uses
+instead. hal does not pick a replacement; see \code{\link[=hal_models]{hal_models()}}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HalClient$new_session(cwd = getwd(), timeout = 15)}

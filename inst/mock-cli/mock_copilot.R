@@ -7,6 +7,7 @@
 library(jsonlite)
 
 args <- commandArgs(trailingOnly = TRUE)
+all_args <- args  # kept whole, for flags such as --model
 # Filter out --acp (injected by HalClient$start())
 args <- args[args != "--acp"]
 scenario <- if (length(args) >= 1) args[1] else "basic"
@@ -329,16 +330,17 @@ handle <- function(msg, con) {
 
   # session/new
   if (identical(method, "session/new")) {
-    # refuse_session: answer with an error, as a CLI might for a model it
-    # does not offer.
-    if (identical(scenario, "refuse_session")) {
-      send_error(id, -32602, "Unknown model")
-      return()
+    # accept_any_model: the session runs on whatever --model asked for, even
+    # though only "mock-model" is listed (an unlisted preview id).
+    current <- "mock-model"
+    if (identical(scenario, "accept_any_model")) {
+      i <- match("--model", all_args)
+      if (!is.na(i) && i < length(all_args)) current <- all_args[i + 1L]
     }
     send_result(id, list(
       sessionId = session_id,
       models = list(
-        currentModelId = "mock-model",
+        currentModelId = current,
         availableModels = list(
           list(modelId = "mock-model", name = "Mock Model",
                description = "For testing",

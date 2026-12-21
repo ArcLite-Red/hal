@@ -39,9 +39,9 @@ hal_configure(
 \item{default_model}{Character; default model identifier, for every
 backend. Overrides the \verb{HAL_MODEL_*} environment variables; see
 "Defaults from .Renviron". On copilot, model ids are retired over time:
-if the requested model is not in Copilot's list, hal warns (once per
-client) and names the model the session uses instead; it does not pick
-a replacement. \code{\link[=hal_models]{hal_models()}} lists what is available.}
+if the requested model is not in Copilot's list, hal warns (once per R
+session) and names the model the session uses instead; it does not
+pick a replacement. \code{\link[=hal_models]{hal_models()}} lists what is available.}
 
 \item{system_prompt}{Character; custom system prompt. Use \code{NULL} to keep
 the current prompt. The placeholder \code{{user}} is replaced with the
