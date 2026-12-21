@@ -414,7 +414,7 @@ hal_config <- function() {
     verify            = getOption("hal.verify", TRUE),
     plot_vision       = getOption("hal.plot_vision", TRUE),
     # Session
-    permission_policy = getOption("hal.permission_policy", "auto-allow"),
+    permission_policy = .hal_permission_policy_setting(),
     session_quiet     = getOption("hal.session_quiet", FALSE),
     init_quiet        = getOption("hal.init_quiet", FALSE),
     show_thoughts     = getOption("hal.show_thoughts", FALSE),

@@ -319,20 +319,16 @@
 
   chat$register_tool(.hal_eval_r_tool_def())
 
-  # Permission bridge: registered unconditionally because it's only invoked
-  # when the Claude backend emits `--permission-prompt-tool` (an "ask" or
-  # function policy). Harmless on Copilot. A claude client outside a hal()
-  # session sets up its own (HalClientClaude ensure_permission_bridge()).
-  chat$register_tool(.hal_permission_prompt_tool_def())
-
   # Self-help: lets the model fetch authoritative Rd content for hal topics
   # instead of guessing. Skipped silently if the bundle is missing.
   help_def <- .hal_help_tool_def()
   if (!is.null(help_def)) chat$register_tool(help_def)
 
-  # Set up IPC for live eval_r + permission round-trips
+  # Set up IPC for live eval_r. Permission round-trips are the claude
+  # client's own: it registers permission_prompt and answers with its own
+  # policy when that policy needs it (ensure_permission_bridge(), #27).
   client <- chat$get_client()
-  client$set_ipc(session$ipc_dir, .hal_ipc_eval_fn, .hal_ipc_permission_fn)
+  client$set_ipc(session$ipc_dir, .hal_ipc_eval_fn)
 
   invisible(TRUE)
 }

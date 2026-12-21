@@ -392,9 +392,11 @@ HalClientClaude <- R6::R6Class(
 
     # Set up the permission_prompt bridge when the policy is "ask" or a
     # function: register the tool, give the client an IPC directory if it
-    # has none (a hal() session supplies its own via set_ipc()), and answer
-    # requests with this client's policy. Runs before ensure_mcp() on every
-    # prompt; does nothing once in place, or for the other policies.
+    # has none (a hal() session supplies one via set_ipc()), and answer
+    # requests with this client's policy. The client always owns this, in a
+    # hal() session too (#27): nothing else registers the tool or keeps the
+    # policy. A handler passed to set_ipc() is kept. Runs before ensure_mcp()
+    # on every prompt; does nothing once in place, or for the other policies.
     ensure_permission_bridge = function() {
       policy <- .hal_policy_fn(private$permission_policy)
       if (is.null(policy)) return(invisible())

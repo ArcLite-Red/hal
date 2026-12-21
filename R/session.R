@@ -63,14 +63,8 @@
 
   # Resolve permission policy and quiet from options
   perm <- permissions %||%
-    getOption("hal.permission_policy", "auto-allow")
+    .hal_permission_policy_setting()
   sess_quiet <- isTRUE(getOption("hal.session_quiet", FALSE))
-
-  # Persist function policies on the session so the Claude permission_prompt
-  # bridge (and any other IPC handler) can find the user's callback. "ask"
-  # goes through the same bridge as .hal_ask_policy. Other string policies
-  # map to CLI flags directly.
-  session$permission_policy_fn <- .hal_policy_fn(perm)
 
   # Helper: close active thought block (called on thought->tool or thought->text)
   close_thought <- function() {
