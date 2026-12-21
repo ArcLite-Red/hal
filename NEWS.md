@@ -1,5 +1,10 @@
 # hal (development version)
 
+* `hal_do()` and `hal_excel()` now stop each disposable worker's client as
+  soon as it finishes. Before, the worker's Copilot CLI process, or on
+  claude its temporary MCP and IPC files, stayed until garbage collection;
+  `hal_excel()` starts one worker per formula column (#26).
+
 * On the copilot backend, a prompt that times out, or fails with an error
   such as one from an `on_text` callback, now asks the CLI to stop the turn
   (ACP `session/cancel`) and waits up to 5 seconds before raising the error

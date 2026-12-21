@@ -339,6 +339,8 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   if (is.null(chat)) {
     return(.hal_do_fail("hal_do: failed to create worker.", fail_return))
   }
+  # Disposable: stop its CLI (and clean up its temp files) however we leave.
+  on.exit(.hal_stop_worker(chat), add = TRUE)
 
   # Get response
   err_msg <- NULL
@@ -496,6 +498,15 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
   }
   cli::cli_warn(msg, class = c("hal_do_warning", "hal_warning"))
   fail_return
+}
+
+#' Stop a disposable worker's client (hal_do(), hal_excel()), so its CLI
+#' process and temp files go now, not at garbage collection (#26).
+#' @keywords internal
+#' @noRd
+.hal_stop_worker <- function(chat) {
+  tryCatch(chat$get_client()$stop(), error = function(e) NULL)
+  invisible()
 }
 
 #' Send a retry prompt to a disposable hal_do worker

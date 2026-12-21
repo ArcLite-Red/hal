@@ -9,3 +9,9 @@ withr::local_envvar(
   COPILOT_GITHUB_TOKEN = NA, GH_TOKEN = NA, GITHUB_TOKEN = NA,
   .local_envir = testthat::teardown_env()
 )
+
+# hal_do() rewrites its own call in the open RStudio editor after a
+# successful run (edit-in-place). Tests must never touch the developer's
+# files, so turn it off for the whole run.
+withr::local_options(hal.edit_in_place = FALSE,
+                     .local_envir = testthat::teardown_env())
