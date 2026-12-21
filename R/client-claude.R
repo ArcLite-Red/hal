@@ -242,6 +242,10 @@ HalClientClaude <- R6::R6Class(
     #' @description Return the current session uuid (or NULL).
     get_session_id = function() private$session_id,
 
+    #' @description Return the model this client asks for (an alias such as
+    #'   `"sonnet"`, which the CLI resolves; Claude reports no other).
+    get_model = function() private$model_id,
+
     #' @description Return the most recent `rate_limit_info` payload from the
     #'   Claude stream, or `NULL` if none observed. Populated on every prompt.
     get_rate_limit = function() private$latest_rate_limit,

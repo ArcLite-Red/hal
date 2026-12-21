@@ -1,5 +1,12 @@
 # hal (development version)
 
+* On the copilot backend, `hal()` now records the model each turn actually
+  ran on, for `hal_usage()` and `hal_status()`. Before, after Copilot fell
+  back from a retired model id, they kept the requested id, and
+  `hal_usage()` found no cost multiplier for it, so premium usage was
+  under-counted. Clients gain `get_model()`, which follows `switch_model()`
+  and each session (#37).
+
 * On the copilot backend, hal now tells you when the model it asked for is
   not in Copilot's list (GitHub retires model ids over time, as it did
   `claude-sonnet-4.6`). It warns once per R session for each model id and

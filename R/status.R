@@ -28,7 +28,10 @@
 #'   `backend_source` and `model_source` say where each value came from: an
 #'   R option, an environment variable such as `HAL_BACKEND` (see "Defaults
 #'   from .Renviron" in [hal_configure()]), the active session, or hal's
-#'   automatic default. `skills` describes hal's
+#'   automatic default. With an active session, `model` is the model it
+#'   actually runs on, which on copilot can differ from the requested one if
+#'   Copilot no longer offers it; `model_source` then also names the
+#'   requested model and where it is set. `skills` describes hal's
 #'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`,
 #'   `"out of date"` (installed by an older hal), `"up to date"`, or `NA` when
 #'   the backend option is invalid (the skills are not checked then) or the
@@ -108,11 +111,20 @@ hal_status <- function() {
   session <- tryCatch(.hal_get_session(), error = function(e) NULL)
   session_active <- !is.null(session) && !is.null(session$chat)
   if (session_active) {
-    model <- session$model
+    model <- .hal_session_model(session)
     model_source <- "active session"
+    requested <- session$model
+    if (is.character(requested) && length(requested) == 1L &&
+        !identical(model, requested)) {
+      # Copilot runs another model than the one asked for (a retired id):
+      # name the requested one and where it is set, so it can be fixed.
+      setting <- tryCatch(.hal_model_setting(backend), error = function(e) NULL)
+      from <- if (identical(setting$value, requested)) setting$source else "this session"
+      model_source <- sprintf("active session; requested %s, from %s", requested, from)
+    }
     n_turns <- tryCatch(length(session$chat$get_turns()), error = function(e) NA_integer_)
     cli::cli_alert_success(
-      "Session active | model: {.val {model}} | turns: {n_turns}"
+      "Session active | model: {.val {model}} ({model_source}) | turns: {n_turns}"
     )
   } else {
     setting <- .hal_model_setting(backend)

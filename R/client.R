@@ -142,6 +142,7 @@ HalClient <- R6::R6Class(
       private$started <- FALSE
       private$initialized <- FALSE
       private$session_id <- NULL
+      private$session_models <- list()
       private$read_buffer <- ""
       private$pending <- list()
       # Clean up temp MCP files
@@ -253,6 +254,10 @@ HalClient <- R6::R6Class(
       )
 
       private$session_id <- result$sessionId
+      # Each session has its own model: new ones start on the CLI's model.
+      if (!is.null(result$sessionId) && !is.null(result$models$currentModelId)) {
+        private$session_models[[result$sessionId]] <- result$models$currentModelId
+      }
       private$check_model(result)
 
       if (!private$quiet) {
@@ -412,6 +417,7 @@ HalClient <- R6::R6Class(
         ),
         timeout = timeout
       )
+      private$session_models[[private$session_id]] <- model
 
       cli::cli_inform(c("v" = "Model switched to {.val {model}}."))
       invisible(self)
@@ -455,6 +461,16 @@ HalClient <- R6::R6Class(
       private$session_id
     },
 
+    #' @description Get the model the current session runs on: the model
+    #'   Copilot reported when the session started (it may differ from the one
+    #'   requested, see `new_session()`), or the one set with
+    #'   `switch_model()`. Before a session starts, the requested model.
+    #' @return Character string, or `NULL` if none is known.
+    get_model = function() {
+      sid <- private$session_id
+      (if (!is.null(sid)) private$session_models[[sid]]) %||% private$model_id
+    },
+
     #' @description Create a temporary new session, saving the current one.
     #'
     #' Used internally by disposable verbs (`hal_ask`) to get history isolation
@@ -481,6 +497,12 @@ HalClient <- R6::R6Class(
       gen <- attr(session_id, "generation")
       if (!is.null(gen) && !identical(gen, private$generation)) {
         session_id <- NULL  # the CLI restarted; next prompt starts a session
+      }
+      # Leaving the throwaway session for good: forget its model, so a
+      # hal_ask() per row does not grow the map without bound.
+      leaving <- private$session_id
+      if (!is.null(leaving) && !identical(leaving, as.vector(session_id))) {
+        private$session_models[[leaving]] <- NULL
       }
       private$session_id <- as.vector(session_id)
       invisible(self)
@@ -555,6 +577,7 @@ HalClient <- R6::R6Class(
     initialized = FALSE,
     quiet = FALSE,
     session_id = NULL,
+    session_models = list(),
     read_buffer = "",
     pending = list(),
     generation = 0L,
@@ -1078,6 +1101,7 @@ HalClient <- R6::R6Class(
       private$started <- FALSE
       private$initialized <- FALSE
       private$session_id <- NULL
+      private$session_models <- list()
       private$read_buffer <- ""
       private$pending <- list()
       private$generation <- private$generation + 1L
