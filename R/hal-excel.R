@@ -215,7 +215,7 @@ hal_excel <- function(path, sheet = 1, model = NULL,
     HalChat$new(model = model,  # NULL: .hal_make_client() resolves the default
                 system_prompt = .hal_excel_system_prompt(letter_map, names(data)),
                 echo = "none", quiet = TRUE,
-                permission_policy = getOption("hal.permission_policy", "auto-allow")),
+                permission_policy = .hal_permission_policy_setting()),
     error = function(e) NULL
   )
   if (is.null(chat)) {

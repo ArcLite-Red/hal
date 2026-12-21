@@ -31,12 +31,7 @@ test_that("permission_prompt local fallback denies", {
 # Parent-side IPC handler
 # =============================================================================
 
-test_that("permission handler returns deny when no policy is registered", {
-  session <- hal:::.hal_get_session()
-  saved <- session$permission_policy_fn
-  withr::defer(session$permission_policy_fn <- saved)
-  session$permission_policy_fn <- NULL
-
+test_that("permission handler returns deny when no policy is given", {
   out <- hal:::.hal_ipc_permission_fn(list(
     id = "p1", tool_name = "Edit", input = list(path = "x.R")
   ))
@@ -46,19 +41,15 @@ test_that("permission handler returns deny when no policy is registered", {
 })
 
 test_that("permission handler routes allow decisions to behavior=allow", {
-  session <- hal:::.hal_get_session()
-  saved <- session$permission_policy_fn
-  withr::defer(session$permission_policy_fn <- saved)
-
   captured <- NULL
-  session$permission_policy_fn <- function(params) {
+  policy <- function(params) {
     captured <<- params
     "allow-once"
   }
 
   out <- hal:::.hal_ipc_permission_fn(list(
     id = "p2", tool_name = "Edit", input = list(path = "x.R", contents = "1+1")
-  ))
+  ), policy = policy)
   parsed <- jsonlite::fromJSON(out$result, simplifyVector = FALSE)
   expect_equal(parsed$behavior, "allow")
   # Claude's contract requires updatedInput on allow — must echo input back.
@@ -73,28 +64,18 @@ test_that("permission handler routes allow decisions to behavior=allow", {
 })
 
 test_that("permission handler routes reject decisions to behavior=deny", {
-  session <- hal:::.hal_get_session()
-  saved <- session$permission_policy_fn
-  withr::defer(session$permission_policy_fn <- saved)
-  session$permission_policy_fn <- function(params) "reject-once"
-
   out <- hal:::.hal_ipc_permission_fn(list(
     id = "p3", tool_name = "Bash", input = list(command = "rm -rf /")
-  ))
+  ), policy = function(params) "reject-once")
   parsed <- jsonlite::fromJSON(out$result, simplifyVector = FALSE)
   expect_equal(parsed$behavior, "deny")
 })
 
 test_that("permission handler denies when policy errors", {
-  session <- hal:::.hal_get_session()
-  saved <- session$permission_policy_fn
-  withr::defer(session$permission_policy_fn <- saved)
-  session$permission_policy_fn <- function(params) stop("policy boom")
-
   expect_warning(
     out <- hal:::.hal_ipc_permission_fn(list(
       id = "p4", tool_name = "Edit", input = list()
-    )),
+    ), policy = function(params) stop("policy boom")),
     "permission_policy function errored"
   )
   parsed <- jsonlite::fromJSON(out$result, simplifyVector = FALSE)
@@ -102,14 +83,9 @@ test_that("permission handler denies when policy errors", {
 })
 
 test_that("permission handler denies on invalid policy return value", {
-  session <- hal:::.hal_get_session()
-  saved <- session$permission_policy_fn
-  withr::defer(session$permission_policy_fn <- saved)
-  session$permission_policy_fn <- function(params) list("oops")
-
   out <- hal:::.hal_ipc_permission_fn(list(
     id = "p5", tool_name = "Edit", input = list()
-  ))
+  ), policy = function(params) list("oops"))
   parsed <- jsonlite::fromJSON(out$result, simplifyVector = FALSE)
   expect_equal(parsed$behavior, "deny")
 })
@@ -725,11 +701,6 @@ test_that(".hal_policy_fn maps policies to the bridge's function", {
 })
 
 test_that("a standalone claude client answers with its own policy", {
-  session <- hal:::.hal_get_session()
-  saved <- session$permission_policy_fn
-  withr::defer(session$permission_policy_fn <- saved)
-  session$permission_policy_fn <- function(params) stop("session policy used")
-
   called <- NULL
   policy <- function(params) {
     called <<- params
@@ -873,4 +844,57 @@ test_that("a failed hal() init removes the IPC directory it created", {
   expect_false(dir.exists(made))
   expect_null(session$ipc_dir)
   expect_null(session$chat)
+})
+
+# =============================================================================
+# The claude client owns the permission bridge in hal() sessions too (#27)
+# =============================================================================
+
+test_that("hal()'s eval tools no longer register permission_prompt or a policy", {
+  registered <- character()
+  ipc_args <- NULL
+  fake_chat <- list(
+    register_tool = function(tool) registered <<- c(registered, tool$name),
+    get_client = function() list(set_ipc = function(...) ipc_args <<- list(...))
+  )
+  session <- hal:::.hal_get_session()
+  saved <- as.list(session)
+  withr::defer({
+    rm(list = ls(session, all.names = TRUE), envir = session)
+    list2env(saved, envir = session)
+  })
+  session$eval_tools_registered <- FALSE
+  session$ipc_dir <- NULL
+
+  hal:::.hal_ensure_eval_tools(fake_chat)
+  withr::defer(unlink(session$ipc_dir, recursive = TRUE), priority = "first")
+
+  expect_false("permission_prompt" %in% registered)
+  expect_true("eval_r" %in% registered)
+  expect_length(ipc_args, 2L)          # ipc_dir and eval_fn only
+  expect_null(session$permission_policy_fn)
+})
+
+test_that("a claude client in a hal() session builds its own permission handler", {
+  # As .hal_ensure_eval_tools() leaves it: an IPC dir and eval_fn, no handler.
+  called <- NULL
+  policy <- function(params) {
+    called <<- params$tool_name
+    "allow"
+  }
+  client <- mock_claude_client("basic", permission_policy = policy)
+  withr::defer(client$stop())
+  dir <- withr::local_tempdir()
+  client$set_ipc(dir, eval_fn = function(code) list(result = "", error = NULL))
+  prompt_args(client)
+  priv <- client$.__enclos_env__$private
+  expect_true("permission_prompt" %in% names(priv$registered_tools))
+  expect_true(is.function(priv$ipc_permission_fn))
+
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "h1", kind = "permission", tool_name = "Edit", input = list()),
+    auto_unbox = TRUE
+  )), file.path(dir, "request-h1.json"))
+  priv$process_ipc()
+  expect_identical(called, "Edit")
 })

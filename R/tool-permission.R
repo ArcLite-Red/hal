@@ -124,6 +124,14 @@
   if (decision$allow) "allow" else "deny"
 }
 
+#' The configured permission policy (`hal.permission_policy`, set by
+#' [hal_configure()]), with its one default in one place.
+#' @keywords internal
+#' @noRd
+.hal_permission_policy_setting <- function() {
+  getOption("hal.permission_policy", "auto-allow")
+}
+
 #' The function the Claude permission_prompt bridge asks for a policy.
 #'
 #' @param policy A permission_policy value.
@@ -279,14 +287,12 @@
 #' portable across backends should branch on `params$backend`.
 #'
 #' @param request List with `kind = "permission"`, `tool_name`, `input`.
-#' @param policy The policy function to ask. A claude client passes its own
-#'   (see its ensure_permission_bridge()); the default is the `hal()`
-#'   session's.
+#' @param policy The policy function to ask: the claude client's own (see
+#'   its ensure_permission_bridge()). `NULL` denies.
 #' @return `list(result = <json string>, error = NULL)` for IPC framing.
 #' @keywords internal
 #' @noRd
-.hal_ipc_permission_fn <- function(request,
-                                   policy = .hal_get_session()$permission_policy_fn) {
+.hal_ipc_permission_fn <- function(request, policy = NULL) {
 
   # Claude's --permission-prompt-tool contract:
   #   allow → {"behavior":"allow", "updatedInput": <input or modified>}
