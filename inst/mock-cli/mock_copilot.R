@@ -329,6 +329,12 @@ handle <- function(msg, con) {
 
   # session/new
   if (identical(method, "session/new")) {
+    # refuse_session: answer with an error, as a CLI might for a model it
+    # does not offer.
+    if (identical(scenario, "refuse_session")) {
+      send_error(id, -32602, "Unknown model")
+      return()
+    }
     send_result(id, list(
       sessionId = session_id,
       models = list(

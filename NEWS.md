@@ -1,5 +1,12 @@
 # hal (development version)
 
+* On the copilot backend, hal now tells you when the model it asked for is
+  not in Copilot's list (GitHub retires model ids over time, as it did
+  `claude-sonnet-4.6`). It warns once per client and names the model the
+  session uses instead. If Copilot refuses to start a session, the error
+  names the requested model and how to clear `HAL_MODEL_COPILOT` or
+  `hal.default_model`. hal does not pick a replacement model for you.
+
 * Project memory (`hal.md`) is removed. `hal()` no longer offers to create a
   `hal.md` file in the working directory, and no longer reads one into the
   first prompt of a session. The `hal.memory_file` and `hal.memory_prompt`

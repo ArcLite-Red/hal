@@ -697,3 +697,45 @@ test_that("after an error, a second Ctrl+C during the wait still restarts the CL
   )
   expect_identical(run$priv$generation, 1L)
 })
+
+# =============================================================================
+# A model Copilot does not offer is reported, not silently swapped
+# =============================================================================
+
+test_that("asking for a model Copilot does not list warns once, naming the one in use", {
+  client <- mock_client("basic", model = "claude-sonnet-4.6")
+  withr::defer(client$stop())
+  w <- expect_warning(client$new_session(), class = "hal_model_warning")
+  expect_match(conditionMessage(w), "claude-sonnet-4.6", fixed = TRUE)
+  expect_match(conditionMessage(w), "mock-model", fixed = TRUE)
+  # hal_ask() starts a session per call: warn only once per client.
+  expect_no_warning(client$new_session())
+})
+
+test_that("a model Copilot lists, or no model at all, does not warn", {
+  client <- mock_client("basic", model = "mock-model")
+  withr::defer(client$stop())
+  expect_no_warning(client$new_session())
+
+  withr::local_options(hal.default_model = NULL)
+  withr::local_envvar(HAL_MODEL_COPILOT = NA, COPILOT_MODEL = NA)
+  other <- mock_client("basic")
+  withr::defer(other$stop())
+  expect_no_warning(other$new_session())
+})
+
+test_that("a refused session start names the requested model and how to clear it", {
+  client <- mock_client("refuse_session", model = "claude-sonnet-4.6")
+  withr::defer(client$stop())
+  err <- expect_error(client$new_session(), class = "hal_session_error")
+  expect_match(conditionMessage(err), "claude-sonnet-4.6", fixed = TRUE)
+  expect_match(conditionMessage(err), "HAL_MODEL_COPILOT", fixed = TRUE)
+
+  # Without a requested model, the original error passes through unchanged.
+  withr::local_options(hal.default_model = NULL)
+  withr::local_envvar(HAL_MODEL_COPILOT = NA, COPILOT_MODEL = NA)
+  plain <- mock_client("refuse_session")
+  withr::defer(plain$stop())
+  err <- expect_error(plain$new_session(), "Unknown model")
+  expect_false(inherits(err, "hal_session_error"))
+})
