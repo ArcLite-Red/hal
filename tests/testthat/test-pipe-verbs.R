@@ -653,8 +653,12 @@ test_that("hal_do() stops its worker's client after a successful run", {
   local_mocked_bindings(HalChat = list(new = function(...) {
     fake_worker("```r\nhal_do_test_value <- 1 + 1\n```", counter)
   }))
+  # Never edit the developer's open file (RStudio), and fail loudly, so the
+  # check below really is on the success path.
+  withr::local_options(hal.edit_in_place = FALSE, hal.do_on_fail = "abort")
   env <- new.env()
   suppressMessages(local(hal_do("set hal_do_test_value to 2"), envir = env))
+  expect_identical(env$hal_do_test_value, 2)
   expect_identical(counter$stopped, 1L)
 })
 
@@ -674,9 +678,12 @@ test_that("hal_excel()'s per-column worker is stopped when the column is done", 
   local_mocked_bindings(HalChat = list(new = function(...) {
     fake_worker(function() stop("backend down"), counter)
   }))
-  try(hal:::.hal_excel_translate_one(
+  res <- hal:::.hal_excel_translate_one(
     list(cached = NA, letter = "C", formula = "=A2*B2", name = "c"),
     data.frame(), list(), model = NULL, tol = 1e-8, max_retries = 0L
-  ), silent = TRUE)
+  )
+  # The failed request is reported as a row, not an error.
+  expect_identical(res$row$status, "error")
+  expect_identical(res$row$note, "no candidate")
   expect_identical(counter$stopped, 1L)
 })

@@ -381,3 +381,15 @@ test_that("permission_args routes ask through the permission_prompt tool", {
     "--permission-mode", "default"
   ))
 })
+
+test_that("stop() kills the whole process tree on claude", {
+  # `claude -p` runs an MCP server and tools as children (#26).
+  client <- mock_claude_client("basic")
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() TRUE,
+                       kill = function() killed <<- c(killed, "kill"),
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  client$stop()
+  expect_identical(killed, "kill_tree")
+})

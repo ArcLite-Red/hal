@@ -212,7 +212,8 @@ HalClientClaude <- R6::R6Class(
     #' @description Stop the client and reset session state.
     stop = function() {
       if (!is.null(private$process) && private$process$is_alive()) {
-        private$process$kill()
+        # The tree: `claude -p` runs an MCP server and tools as children.
+        private$process$kill_tree()
       }
       private$cleanup_prompt_file()
       private$process <- NULL
