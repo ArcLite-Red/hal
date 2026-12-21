@@ -1,5 +1,11 @@
 # hal (development version)
 
+* On the claude backend, Ctrl+C or `$cancel()` during a prompt now stops
+  the CLI's child processes too, such as a running Bash command or the
+  helper that serves `eval_r`, instead of leaving them until garbage
+  collection. Any `eval_r` request the turn had already sent is refused
+  rather than run on the next prompt, as on copilot.
+
 * The claude client now always owns its permission bridge, in `hal()`
   sessions too, instead of relying on a separate copy of the policy kept by
   the session (#27). Side effect: `hal()` sessions register the

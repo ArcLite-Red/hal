@@ -398,3 +398,44 @@ test_that("get_model() on claude returns the requested alias", {
   client <- mock_claude_client("basic", model = "sonnet")
   expect_identical(client$get_model(), "sonnet")
 })
+
+test_that("cancel() kills the process tree and refuses leftover eval_r requests", {
+  client <- mock_claude_client("basic")
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() TRUE,
+                       kill = function() killed <<- c(killed, "kill"),
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  ipc_dir <- withr::local_tempdir()
+  ran <- FALSE
+  client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "ran", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "late", kind = "eval", code = "1"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-late.json"))
+
+  client$cancel()
+
+  expect_identical(killed, "kill_tree")
+  expect_false(ran)
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-late.json")))
+  expect_match(resp$error, "stopped")
+})
+
+test_that("Ctrl+C during a claude prompt stops the turn the same way", {
+  stopped <- 0L
+  client <- mock_claude_client("basic", on_text = function(chunk) rlang::interrupt())
+  withr::defer(client$stop())
+  priv <- client$.__enclos_env__$private
+  original <- priv$stop_turn
+  unlockBinding("stop_turn", priv)
+  priv$stop_turn <- function() {
+    stopped <<- stopped + 1L
+    original()
+  }
+  res <- suppressMessages(client$prompt("hi", timeout = 20))
+  expect_identical(res$stop_reason, "interrupted")
+  expect_identical(stopped, 1L)
+})

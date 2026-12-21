@@ -187,7 +187,7 @@ HalClientClaude <- R6::R6Class(
         private$receive_stream(timeout = timeout),
         interrupt = function(cnd) {
           private$cancelled <- TRUE
-          if (private$process$is_alive()) private$process$kill()
+          private$stop_turn()
           cli::cli_inform(c("!" = "Prompt interrupted."))
           private$partial_response %||% hal_response(stop_reason = "interrupted")
         }
@@ -203,9 +203,7 @@ HalClientClaude <- R6::R6Class(
     #' @description Cancel an in-flight prompt.
     cancel = function() {
       private$cancelled <- TRUE
-      if (!is.null(private$process) && private$process$is_alive()) {
-        private$process$kill()
-      }
+      private$stop_turn()
       invisible(self)
     },
 
@@ -706,13 +704,28 @@ HalClientClaude <- R6::R6Class(
       invisible()
     },
 
+    # Stop the running turn (Ctrl+C or cancel()). Kill the whole process
+    # tree: `claude -p` runs its tools (a Bash command, the MCP server that
+    # serves eval_r) as children, which kill() would leave running. Then
+    # refuse any eval_r request already written, so it does not run on the
+    # next prompt (as the copilot client does since #28).
+    stop_turn = function() {
+      if (!is.null(private$process) && private$process$is_alive()) {
+        private$process$kill_tree()
+      }
+      private$process_ipc(refuse = TRUE)
+      invisible()
+    },
+
     # Process pending IPC requests from the MCP subprocess.
     # Dispatches by req$kind ("eval" | "permission"). Shares the protocol
     # with HalClient::process_ipc so any future refactor can lift this to
     # a shared helper.
     # Returns the number of requests actually handled, so the caller can
     # credit the elapsed time back to the prompt deadline.
-    process_ipc = function() {
+    # With `refuse = TRUE` (after a stopped turn), every request is answered
+    # with an error and nothing runs.
+    process_ipc = function(refuse = FALSE) {
       if (is.null(private$ipc_dir)) return(0L)
       if (!dir.exists(private$ipc_dir)) return(0L)
 
@@ -729,8 +742,11 @@ HalClientClaude <- R6::R6Class(
         unlink(req_file)
 
         kind <- req$kind %||% "eval"
-        result <- if (identical(kind, "permission") &&
-                      is.function(private$ipc_permission_fn)) {
+        result <- if (refuse) {
+          list(result = NULL,
+               error = "The turn was stopped, so this request was not run.")
+        } else if (identical(kind, "permission") &&
+                   is.function(private$ipc_permission_fn)) {
           tryCatch(
             private$ipc_permission_fn(req),
             error = function(e) list(
