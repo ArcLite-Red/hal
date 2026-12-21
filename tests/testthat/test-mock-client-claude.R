@@ -200,22 +200,27 @@ test_that("time spent servicing eval_r is credited back to the prompt deadline",
   # Regression: the deadline only reset on CLI output, but eval_r runs
   # synchronously in the same loop -- so a slow tool call burned the prompt
   # budget and aborted turns that were progressing normally.
-  client <- mock_claude_client("quiet_gap")
-
   ipc_dir <- file.path(tempdir(), "hal_ipc_deadline_test")
   dir.create(ipc_dir, showWarnings = FALSE, recursive = TRUE)
   on.exit(unlink(ipc_dir, recursive = TRUE), add = TRUE)
 
-  # Two queued tool calls, each taking ~1.5s of user R code.
-  for (i in 1:2) {
-    writeLines(
-      as.character(jsonlite::toJSON(
-        list(id = paste0("req", i), kind = "eval", code = "1 + 1"),
-        auto_unbox = TRUE
-      )),
-      file.path(ipc_dir, paste0("request-", i, ".json"))
-    )
-  }
+  # Two tool calls, each taking ~1.5s of user R code, arriving during the
+  # turn (on its first text). Requests already there when a prompt starts
+  # belong to a dead turn and are refused.
+  queued <- FALSE
+  client <- mock_claude_client("quiet_gap", on_text = function(chunk) {
+    if (queued) return(invisible())
+    queued <<- TRUE
+    for (i in 1:2) {
+      writeLines(
+        as.character(jsonlite::toJSON(
+          list(id = paste0("req", i), kind = "eval", code = "1 + 1"),
+          auto_unbox = TRUE
+        )),
+        file.path(ipc_dir, paste0("request-", i, ".json"))
+      )
+    }
+  })
   client$set_ipc(ipc_dir, eval_fn = function(code) {
     Sys.sleep(1.5)
     list(result = "ok", error = NULL)
@@ -458,15 +463,75 @@ test_that("an error during a claude prompt stops the turn and is re-raised as is
   expect_identical(stopped, 1L)
 })
 
-test_that("stopping kills the tree even after claude itself has exited", {
+test_that("stop() kills the tree even after claude itself has exited", {
   # Its children (MCP server, a Bash tool) can outlive it.
   client <- mock_claude_client("basic")
   priv <- client$.__enclos_env__$private
   killed <- character()
   priv$process <- list(is_alive = function() FALSE,
                        kill_tree = function() killed <<- c(killed, "kill_tree"))
-  client$cancel()
+  client$stop()
   expect_identical(killed, "kill_tree")
+})
+
+test_that("cancel() while idle kills nothing from the finished turn", {
+  # The last turn's tree may hold something started on purpose.
+  client <- mock_claude_client("basic")
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() FALSE,
+                       kill_tree = function() killed <<- c(killed, "kill_tree"))
+  client$cancel()
+  expect_identical(killed, character())
+})
+
+test_that("if kill_tree() fails, claude itself is still killed", {
+  client <- mock_claude_client("basic")
+  priv <- client$.__enclos_env__$private
+  killed <- character()
+  priv$process <- list(is_alive = function() TRUE,
+                       kill_tree = function() stop("ps not available"),
+                       kill = function() killed <<- c(killed, "kill"))
+  client$cancel()
+  expect_identical(killed, "kill")
+})
+
+test_that("a new prompt refuses eval_r requests left by a dead turn", {
+  client <- mock_claude_client("basic")
+  withr::defer(client$stop())
+  ipc_dir <- withr::local_tempdir()
+  ran <- FALSE
+  client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "ran", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "old", kind = "eval", code = "1"), auto_unbox = TRUE
+  )), file.path(ipc_dir, "request-old.json"))
+  suppressMessages(client$prompt("hi", timeout = 20))
+  expect_false(ran)
+  resp <- jsonlite::fromJSON(readLines(file.path(ipc_dir, "response-old.json")))
+  expect_match(resp$error, "stopped")
+})
+
+test_that("once cancelled, requests in the same read are refused, not run", {
+  ipc_dir <- withr::local_tempdir()
+  ran <- FALSE
+  client <- NULL
+  client <- mock_claude_client("basic", on_text = function(chunk) {
+    # As after cancel() from a callback: flag set, then a request lands.
+    client$.__enclos_env__$private$cancelled <- TRUE
+    writeLines(as.character(jsonlite::toJSON(
+      list(id = "mid", kind = "eval", code = "1"), auto_unbox = TRUE
+    )), file.path(ipc_dir, "request-mid.json"))
+  })
+  withr::defer(client$stop())
+  client$set_ipc(ipc_dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "ran", error = NULL)
+  })
+  try(suppressMessages(client$prompt("hi", timeout = 20)), silent = TRUE)
+  expect_false(ran)
 })
 
 test_that("a failing kill_tree() does not stop the refusal or raise an error", {

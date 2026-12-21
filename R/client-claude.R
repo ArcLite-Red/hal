@@ -174,6 +174,11 @@ HalClientClaude <- R6::R6Class(
       prefix <- private$cli_info$prefix_args
       if (!is.null(prefix)) args <- c(prefix, args)
 
+      # Each turn starts a fresh CLI and MCP server, so an eval_r request
+      # already in the IPC directory belongs to a dead turn: refuse it
+      # rather than run it in this one (covers every way a stop can miss it).
+      tryCatch(private$process_ipc(refuse = TRUE), error = function(e) NULL)
+
       private$cancelled <- FALSE
       private$process <- processx::process$new(
         command = private$cli_info$command,
@@ -208,16 +213,19 @@ HalClientClaude <- R6::R6Class(
 
     #' @description Cancel an in-flight prompt.
     cancel = function() {
-      private$stop_turn()
+      # Only while a prompt is running: idle, the last turn's process tree
+      # may hold something the model started on purpose (a dev server).
+      if (!is.null(private$process) && private$process$is_alive()) {
+        private$stop_turn()
+      }
       invisible(self)
     },
 
     #' @description Stop the client and reset session state.
     stop = function() {
-      if (!is.null(private$process) && private$process$is_alive()) {
-        # The tree: `claude -p` runs an MCP server and tools as children.
-        private$process$kill_tree()
-      }
+      # The tree: `claude -p` runs an MCP server and tools as children,
+      # which can outlive it, so not gated on is_alive().
+      if (!is.null(private$process)) private$kill_process()
       private$cleanup_prompt_file()
       private$process <- NULL
       private$started <- FALSE
@@ -533,7 +541,8 @@ HalClientClaude <- R6::R6Class(
         # 30s, roughly double that when plot vision re-renders) can burn the
         # whole prompt budget and abort a turn that was proceeding normally.
         ipc_start <- Sys.time()
-        n_ipc <- private$process_ipc()
+        # Once cancelled (e.g. cancel() from a callback above), refuse.
+        n_ipc <- private$process_ipc(refuse = private$cancelled)
         if (isTRUE(n_ipc > 0L)) {
           deadline <- deadline +
             as.numeric(difftime(Sys.time(), ipc_start, units = "secs"))
@@ -720,10 +729,18 @@ HalClientClaude <- R6::R6Class(
     # error.
     stop_turn = function() {
       private$cancelled <- TRUE
-      if (!is.null(private$process)) {
-        tryCatch(private$process$kill_tree(), error = function(e) NULL)
-      }
+      if (!is.null(private$process)) private$kill_process()
       tryCatch(private$process_ipc(refuse = TRUE), error = function(e) NULL)
+      invisible()
+    },
+
+    # Kill the CLI's process tree; if that fails (e.g. ps is unsupported on
+    # this platform), at least kill `claude` itself. Never raises.
+    kill_process = function() {
+      tryCatch(
+        private$process$kill_tree(),
+        error = function(e) tryCatch(private$process$kill(), error = function(e2) NULL)
+      )
       invisible()
     },
 
