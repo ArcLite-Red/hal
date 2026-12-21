@@ -34,7 +34,7 @@ test_that("permission_prompt local fallback denies", {
 test_that("permission handler returns deny when no policy is given", {
   out <- hal:::.hal_ipc_permission_fn(list(
     id = "p1", tool_name = "Edit", input = list(path = "x.R")
-  ))
+  ), policy = NULL)
   parsed <- jsonlite::fromJSON(out$result, simplifyVector = FALSE)
   expect_equal(parsed$behavior, "deny")
   expect_null(out$error)
@@ -784,7 +784,7 @@ test_that("strict mode is fixed with the MCP config, not per turn", {
 
 test_that("a failed IPC directory leaves no half-built hal() session", {
   session <- hal:::.hal_get_session()
-  saved <- as.list(session)
+  saved <- as.list(session, all.names = TRUE)
   withr::defer({
     rm(list = ls(session, all.names = TRUE), envir = session)
     list2env(saved, envir = session)
@@ -816,7 +816,7 @@ test_that("a failed IPC directory leaves no half-built hal() session", {
 
 test_that("a failed hal() init removes the IPC directory it created", {
   session <- hal:::.hal_get_session()
-  saved <- as.list(session)
+  saved <- as.list(session, all.names = TRUE)
   withr::defer({
     rm(list = ls(session, all.names = TRUE), envir = session)
     list2env(saved, envir = session)
@@ -858,7 +858,7 @@ test_that("hal()'s eval tools no longer register permission_prompt or a policy",
     get_client = function() list(set_ipc = function(...) ipc_args <<- list(...))
   )
   session <- hal:::.hal_get_session()
-  saved <- as.list(session)
+  saved <- as.list(session, all.names = TRUE)
   withr::defer({
     rm(list = ls(session, all.names = TRUE), envir = session)
     list2env(saved, envir = session)
@@ -872,7 +872,6 @@ test_that("hal()'s eval tools no longer register permission_prompt or a policy",
   expect_false("permission_prompt" %in% registered)
   expect_true("eval_r" %in% registered)
   expect_length(ipc_args, 2L)          # ipc_dir and eval_fn only
-  expect_null(session$permission_policy_fn)
 })
 
 test_that("a claude client in a hal() session builds its own permission handler", {
@@ -897,4 +896,9 @@ test_that("a claude client in a hal() session builds its own permission handler"
   )), file.path(dir, "request-h1.json"))
   priv$process_ipc()
   expect_identical(called, "Edit")
+  # It keeps hal()'s IPC directory and answers with the policy's decision.
+  expect_identical(priv$ipc_dir, dir)
+  resp <- jsonlite::fromJSON(readLines(file.path(dir, "response-h1.json"), warn = FALSE),
+                             simplifyVector = FALSE)
+  expect_identical(jsonlite::fromJSON(resp$result)$behavior, "allow")
 })

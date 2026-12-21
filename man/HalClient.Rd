@@ -481,9 +481,11 @@ subprocess and executes them in the user's R session via \code{eval_fn}.
       \item{\code{ipc_dir}}{Path to the IPC directory for request/response files.}
       \item{\code{eval_fn}}{Function taking a code string and returning
 \code{list(result = "...", error = NULL)} or \code{list(result = NULL, error = "...")}.}
-      \item{\code{permission_fn}}{Optional handler for permission requests (used by
-the Claude permission_prompt bridge). Takes the parsed request object
-and returns the same \code{list(result, error)} shape as \code{eval_fn}.}
+      \item{\code{permission_fn}}{Optional handler for permission requests arriving
+over IPC. hal does not use it on copilot, which answers permission
+requests over ACP (see \code{permission_policy}); kept for callers that
+supply their own. Takes the parsed request object and returns the
+same \code{list(result, error)} shape as \code{eval_fn}.}
     }
     \if{html}{\out{</div>}}
   }

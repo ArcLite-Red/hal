@@ -2,9 +2,12 @@
 
 * The claude client now always owns its permission bridge, in `hal()`
   sessions too, instead of relying on a separate copy of the policy kept by
-  the session (#27). Side effect: `hal()` sessions on copilot no longer
-  offer the model a `permission_prompt` tool, which did nothing there but
-  let the model raise an approval prompt for a call it never made.
+  the session (#27). Side effect: `hal()` sessions register the
+  `permission_prompt` tool only when it is used, on claude with an `"ask"`
+  or function policy. On copilot it did nothing but let the model raise an
+  approval prompt for a call it never made; on claude under the other
+  policies it was unused (it no longer appears in `--allowedTools` or the
+  "MCP config" tool count).
 
 * On the copilot backend, `hal()` now records the model each turn actually
   ran on, for `hal_usage()` and `hal_status()`. Before, after Copilot fell

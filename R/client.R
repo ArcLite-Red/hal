@@ -540,9 +540,11 @@ HalClient <- R6::R6Class(
     #' @param ipc_dir Path to the IPC directory for request/response files.
     #' @param eval_fn Function taking a code string and returning
     #'   `list(result = "...", error = NULL)` or `list(result = NULL, error = "...")`.
-    #' @param permission_fn Optional handler for permission requests (used by
-    #'   the Claude permission_prompt bridge). Takes the parsed request object
-    #'   and returns the same `list(result, error)` shape as `eval_fn`.
+    #' @param permission_fn Optional handler for permission requests arriving
+    #'   over IPC. hal does not use it on copilot, which answers permission
+    #'   requests over ACP (see `permission_policy`); kept for callers that
+    #'   supply their own. Takes the parsed request object and returns the
+    #'   same `list(result, error)` shape as `eval_fn`.
     #' @return Invisibly returns `self`.
     set_ipc = function(ipc_dir, eval_fn = NULL, permission_fn = NULL) {
       private$ipc_dir <- ipc_dir

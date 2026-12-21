@@ -125,7 +125,9 @@
 }
 
 #' The configured permission policy (`hal.permission_policy`, set by
-#' [hal_configure()]), with its one default in one place.
+#' [hal_configure()]): one place for hal's reads of the option and its
+#' default. Constructors such as `hal_chat()` keep their own explicit
+#' `permission_policy` argument default.
 #' @keywords internal
 #' @noRd
 .hal_permission_policy_setting <- function() {
@@ -288,11 +290,11 @@
 #'
 #' @param request List with `kind = "permission"`, `tool_name`, `input`.
 #' @param policy The policy function to ask: the claude client's own (see
-#'   its ensure_permission_bridge()). `NULL` denies.
+#'   its ensure_permission_bridge()). Required; `NULL` denies.
 #' @return `list(result = <json string>, error = NULL)` for IPC framing.
 #' @keywords internal
 #' @noRd
-.hal_ipc_permission_fn <- function(request, policy = NULL) {
+.hal_ipc_permission_fn <- function(request, policy) {
 
   # Claude's --permission-prompt-tool contract:
   #   allow → {"behavior":"allow", "updatedInput": <input or modified>}
