@@ -734,6 +734,38 @@ HalClientClaude <- R6::R6Class(
       invisible()
     },
 
+    # Apply this client's permission_policy to an eval_r request (#11).
+    # Claude Code runs hal's MCP tools without asking (they are listed in
+    # --allowedTools), so on claude the policy has to be applied here, in
+    # R, before the code runs. Returns NULL to run it, or the error text.
+    # "auto-deny" refuses; "ask" asks in the console with the code shown
+    # (and denies when not interactive); a function gets
+    # list(backend = "claude", tool_name = "eval_r", input = list(code)) and
+    # returns a string containing "allow" or "deny", as for the permission
+    # bridge. Other policies ("auto-allow", raw Claude modes) run it.
+    eval_blocked = function(code) {
+      p <- private$permission_policy
+      if (identical(p, "auto-deny")) {
+        return("eval_r was not run: permission_policy is \"auto-deny\".")
+      }
+      policy <- .hal_policy_fn(p)
+      if (is.null(policy)) return(NULL)
+      params <- list(backend = "claude", tool_name = "eval_r",
+                     input = list(code = code))
+      decision <- tryCatch(policy(params), error = function(e) {
+        cli::cli_warn(c(
+          "!" = "permission_policy function errored: {conditionMessage(e)}",
+          "i" = "Denying eval_r as a safety default."
+        ))
+        "deny"
+      })
+      if (is.character(decision) && length(decision) == 1L && !is.na(decision) &&
+          grepl("allow", decision, ignore.case = TRUE)) {
+        return(NULL)
+      }
+      "eval_r was not run: permission_policy denied it."
+    },
+
     # Kill the CLI's process tree; if that fails (e.g. ps is unsupported on
     # this platform), at least kill `claude` itself. Never raises.
     kill_process = function() {
@@ -784,13 +816,18 @@ HalClientClaude <- R6::R6Class(
         } else if (identical(kind, "eval") &&
                    is.function(private$ipc_eval_fn) &&
                    !is.null(req$code)) {
-          tryCatch(
-            private$ipc_eval_fn(req$code),
-            error = function(e) list(
-              result = NULL,
-              error = paste("IPC eval error:", conditionMessage(e))
+          blocked <- private$eval_blocked(req$code)
+          if (!is.null(blocked)) {
+            list(result = NULL, error = blocked)
+          } else {
+            tryCatch(
+              private$ipc_eval_fn(req$code),
+              error = function(e) list(
+                result = NULL,
+                error = paste("IPC eval error:", conditionMessage(e))
+              )
             )
-          )
+          }
         } else {
           list(result = NULL,
                error = paste0("No IPC handler for kind: ", kind))

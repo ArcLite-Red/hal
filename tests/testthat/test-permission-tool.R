@@ -902,3 +902,67 @@ test_that("a claude client in a hal() session builds its own permission handler"
                              simplifyVector = FALSE)
   expect_identical(jsonlite::fromJSON(resp$result)$behavior, "allow")
 })
+
+# =============================================================================
+# On claude, permission_policy gates eval_r in R (#11)
+# =============================================================================
+
+# Send one eval_r request through a claude client with `policy`; returns
+# whether the code ran and the response the MCP side would get.
+eval_under <- function(policy, code = "1 + 1") {
+  client <- mock_claude_client("basic", permission_policy = policy)
+  withr::defer(client$stop())
+  dir <- withr::local_tempdir()
+  ran <- FALSE
+  client$set_ipc(dir, eval_fn = function(code) {
+    ran <<- TRUE
+    list(result = "2", error = NULL)
+  })
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "e1", kind = "eval", code = code), auto_unbox = TRUE
+  )), file.path(dir, "request-e1.json"))
+  client$.__enclos_env__$private$process_ipc()
+  resp <- jsonlite::fromJSON(readLines(file.path(dir, "response-e1.json"), warn = FALSE),
+                             simplifyVector = FALSE)
+  list(ran = ran, resp = resp)
+}
+
+test_that("auto-allow runs eval_r; auto-deny refuses it", {
+  expect_true(eval_under("auto-allow")$ran)
+  out <- eval_under("auto-deny")
+  expect_false(out$ran)
+  expect_match(out$resp$error, "auto-deny", fixed = TRUE)
+})
+
+test_that("a function policy decides eval_r and sees the code", {
+  seen <- NULL
+  out <- eval_under(function(params) {
+    seen <<- params
+    "allow"
+  }, code = "sum(1:3)")
+  expect_true(out$ran)
+  expect_identical(seen$backend, "claude")
+  expect_identical(seen$tool_name, "eval_r")
+  expect_identical(seen$input$code, "sum(1:3)")
+
+  expect_false(eval_under(function(params) "deny")$ran)
+  expect_warning(
+    out <- eval_under(function(params) stop("policy boom")),
+    "permission_policy function errored"
+  )
+  expect_false(out$ran)
+})
+
+test_that("ask asks in the console, showing the code, before eval_r runs", {
+  asked <- NULL
+  answer <- TRUE
+  local_mocked_bindings(.hal_ask_permission = function(tool_name, input, ...) {
+    asked <<- list(tool = tool_name, code = input$code)
+    list(allow = answer, reason = "")
+  })
+  expect_true(eval_under("ask", code = "file.remove('x')")$ran)
+  expect_identical(asked, list(tool = "eval_r", code = "file.remove('x')"))
+
+  answer <- FALSE
+  expect_false(eval_under("ask")$ran)
+})

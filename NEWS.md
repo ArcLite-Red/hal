@@ -1,5 +1,13 @@
 # hal (development version)
 
+* On the claude backend, `permission_policy` now applies to `eval_r`, as it
+  already did on copilot. Claude Code runs hal's tools without asking, so
+  `eval_r` used to run your R code under every policy. hal now checks it
+  before the code runs: `"auto-deny"` refuses it, `"ask"` asks in the
+  console with the code shown, and a function policy decides. Tools you
+  register with `hal_register_tool()` are still pre-approved on claude
+  (#11).
+
 * On the claude backend, Ctrl+C, `$cancel()`, a prompt timeout or an error
   in a callback now stops the CLI's child processes too, such as a running
   Bash command or the helper that serves `eval_r`, instead of leaving them

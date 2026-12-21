@@ -62,11 +62,11 @@
 #'   `"auto-deny"` blocks every tool call; `"ask"` asks in the console
 #'   whenever the backend requests permission, and denies when the session
 #'   is not interactive. Which calls request permission depends on the
-#'   backend: on copilot, the calls the Copilot
-#'   CLI asks about; on claude, Claude Code's own tools (hal's own tools,
-#'   such as `eval_r`, are pre-approved), plus tools from your own Claude
-#'   Code MCP servers outside a `hal()` session, where hal does not hide
-#'   them unless you register tools of your own. A function
+#'   backend: on copilot, the calls the Copilot CLI asks about; on claude,
+#'   Claude Code's own tools and hal's `eval_r` (hal checks it before the
+#'   code runs; tools you register are pre-approved), plus tools from your
+#'   own Claude Code MCP servers outside a `hal()` session, where hal does
+#'   not hide them unless you register tools of your own. A function
 #'   receives `list(backend, tool_name, input)` on claude and
 #'   returns a string containing `"allow"` or `"deny"`; on copilot it
 #'   receives the raw ACP request `params` (`options`, `toolCall`; there is
@@ -127,12 +127,12 @@
 #'   shell tools run under your user account. With the default
 #'   `permission_policy = "auto-allow"`, none of them ask first (on claude,
 #'   this is `--permission-mode bypassPermissions`).
-#' - **Some code runs under every policy.** On claude, hal's own tools
-#'   (`eval_r` and any tool you register) are pre-approved, so no
-#'   `permission_policy` gates them; it gates Claude Code's built-in tools
-#'   only. `hal_do()` and `hal_excel()` run the code the model writes in
-#'   your session after only the denylist and the timeout; no
-#'   `permission_policy` applies to it.
+#' - **Some code runs under every policy.** On claude, tools you register
+#'   (`hal_register_tool()` and the like) are pre-approved, so no
+#'   `permission_policy` gates them (`eval_r` is gated: hal applies the
+#'   policy before running it). `hal_do()` and `hal_excel()` run the code
+#'   the model writes in your session after only the denylist and the
+#'   timeout; no `permission_policy` applies to it.
 #' - **`eval_denylist` is a guardrail, not a sandbox.** It blocks a call only
 #'   when a denied name is written as the function being called (`system()`,
 #'   `base::system()`). `do.call("system", ...)`, `get("system")()` and
