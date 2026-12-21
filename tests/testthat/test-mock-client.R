@@ -760,3 +760,31 @@ test_that("the warning points to hal_status() for where the model is set", {
   w <- expect_warning(client$new_session(), class = "hal_model_warning")
   expect_match(conditionMessage(w), "hal_status()", fixed = TRUE)
 })
+
+# =============================================================================
+# The model a session actually runs on (#37)
+# =============================================================================
+
+test_that("get_model() reports the session's model, not just the requested one", {
+  local_model_warnings_unshown()
+  client <- mock_client("basic", model = "claude-sonnet-4.6")
+  withr::defer(client$stop())
+  expect_identical(client$get_model(), "claude-sonnet-4.6")   # no session yet
+  suppressWarnings(client$new_session())
+  expect_identical(client$get_model(), "mock-model")          # Copilot's fallback
+})
+
+test_that("get_model() follows switch_model() and each session across a swap", {
+  local_model_warnings_unshown()
+  client <- mock_client("basic", model = "mock-model")
+  withr::defer(client$stop())
+  client$new_session()
+  suppressMessages(client$switch_model("gpt-4.1"))
+  expect_identical(client$get_model(), "gpt-4.1")
+
+  # hal_ask() swaps to a throwaway session (on the CLI's model) and back.
+  saved <- client$swap_session()
+  expect_identical(client$get_model(), "mock-model")
+  client$restore_session(saved)
+  expect_identical(client$get_model(), "gpt-4.1")
+})

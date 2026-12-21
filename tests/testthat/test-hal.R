@@ -75,3 +75,21 @@ test_that("hal() neither reads nor creates hal.md (project memory was removed)",
   expect_identical(list.files(dir, all.files = TRUE, no.. = TRUE, recursive = TRUE),
                    "hal.md")
 })
+
+test_that("hal() records and reports the model the session actually ran on", {
+  recorded <- NULL
+  fake_session <- new.env()
+  fake_session$model <- "claude-sonnet-4.6"   # requested, since retired
+  fake_session$chat <- list(
+    chat = function(...) "an answer",
+    get_client = function() list(get_model = function() "claude-sonnet-5")
+  )
+  local_mocked_bindings(
+    .hal_ensure_session = function(...) fake_session,
+    .hal_record_turn = function(model, ...) recorded <<- model,
+    .hal_display_response = function(...) invisible(NULL)
+  )
+  suppressMessages(hal("hello", use_env = FALSE))
+  expect_identical(recorded, "claude-sonnet-5")
+  expect_identical(fake_session$model, "claude-sonnet-5")
+})

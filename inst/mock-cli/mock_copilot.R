@@ -36,6 +36,7 @@ send_notification <- function(method, params) {
 # -- Session state -------------------------------------------------------------
 
 session_id <- "mock-session-001"
+sessions_created <- 0L
 prompt_count <- 0L
 cancel_prompts <- 0L
 permission_id_counter <- 1000L
@@ -330,6 +331,10 @@ handle <- function(msg, con) {
 
   # session/new
   if (identical(method, "session/new")) {
+    # Each session gets its own id, as with the real CLI: mock-session-001
+    # for the first, then -002 and so on.
+    sessions_created <<- sessions_created + 1L
+    session_id <<- sprintf("mock-session-%03d", sessions_created)
     # accept_any_model: the session runs on whatever --model asked for, even
     # though only "mock-model" is listed (an unlisted preview id).
     current <- "mock-model"

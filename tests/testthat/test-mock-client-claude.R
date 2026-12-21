@@ -393,3 +393,8 @@ test_that("stop() kills the whole process tree on claude", {
   client$stop()
   expect_identical(killed, "kill_tree")
 })
+
+test_that("get_model() on claude returns the requested alias", {
+  client <- mock_claude_client("basic", model = "sonnet")
+  expect_identical(client$get_model(), "sonnet")
+})

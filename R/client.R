@@ -142,6 +142,7 @@ HalClient <- R6::R6Class(
       private$started <- FALSE
       private$initialized <- FALSE
       private$session_id <- NULL
+      private$session_models <- list()
       private$read_buffer <- ""
       private$pending <- list()
       # Clean up temp MCP files
@@ -253,6 +254,10 @@ HalClient <- R6::R6Class(
       )
 
       private$session_id <- result$sessionId
+      # Each session has its own model: new ones start on the CLI's model.
+      if (!is.null(result$sessionId) && !is.null(result$models$currentModelId)) {
+        private$session_models[[result$sessionId]] <- result$models$currentModelId
+      }
       private$check_model(result)
 
       if (!private$quiet) {
@@ -412,6 +417,7 @@ HalClient <- R6::R6Class(
         ),
         timeout = timeout
       )
+      private$session_models[[private$session_id]] <- model
 
       cli::cli_inform(c("v" = "Model switched to {.val {model}}."))
       invisible(self)
@@ -453,6 +459,16 @@ HalClient <- R6::R6Class(
     #' @return Character string, or `NULL` if no session is active.
     get_session_id = function() {
       private$session_id
+    },
+
+    #' @description Get the model the current session runs on: the model
+    #'   Copilot reported when the session started (it may differ from the one
+    #'   requested, see `new_session()`), or the one set with
+    #'   `switch_model()`. Before a session starts, the requested model.
+    #' @return Character string, or `NULL` if none is known.
+    get_model = function() {
+      sid <- private$session_id
+      (if (!is.null(sid)) private$session_models[[sid]]) %||% private$model_id
     },
 
     #' @description Create a temporary new session, saving the current one.
@@ -555,6 +571,7 @@ HalClient <- R6::R6Class(
     initialized = FALSE,
     quiet = FALSE,
     session_id = NULL,
+    session_models = list(),
     read_buffer = "",
     pending = list(),
     generation = 0L,
@@ -1078,6 +1095,7 @@ HalClient <- R6::R6Class(
       private$started <- FALSE
       private$initialized <- FALSE
       private$session_id <- NULL
+      private$session_models <- list()
       private$read_buffer <- ""
       private$pending <- list()
       private$generation <- private$generation + 1L

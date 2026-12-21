@@ -93,10 +93,10 @@ Report suspected bypasses privately (see `SECURITY.md`), not in an issue.
 Each backend is an R6 client built by `.hal_make_client()` (`R/backend.R`)
 and exposes the same public methods: `start`, `stop`, `handshake`,
 `new_session`, `register_tools`, `switch_model`, `set_mode`,
-`get_session_id`, `swap_session`, `restore_session`, `set_ipc`, `cancel`,
-`is_alive`, `read_stderr`, and `prompt` (which returns a `hal_response`). A
-new backend implements all of them, and a method that does not apply is a
-documented no-op, not a missing method.
+`get_session_id`, `get_model`, `swap_session`, `restore_session`,
+`set_ipc`, `cancel`, `is_alive`, `read_stderr`, and `prompt` (which returns
+a `hal_response`). A new backend implements all of them, and a method that
+does not apply is a documented no-op, not a missing method.
 
 ## Documenting a function so a model can use it
 

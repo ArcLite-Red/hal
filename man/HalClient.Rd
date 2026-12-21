@@ -49,6 +49,7 @@ Other client functions:
     \item \href{#method-HalClient-switch_model}{\code{HalClient$switch_model()}}
     \item \href{#method-HalClient-set_mode}{\code{HalClient$set_mode()}}
     \item \href{#method-HalClient-get_session_id}{\code{HalClient$get_session_id()}}
+    \item \href{#method-HalClient-get_model}{\code{HalClient$get_model()}}
     \item \href{#method-HalClient-swap_session}{\code{HalClient$swap_session()}}
     \item \href{#method-HalClient-restore_session}{\code{HalClient$restore_session()}}
     \item \href{#method-HalClient-cancel}{\code{HalClient$cancel()}}
@@ -366,6 +367,24 @@ without user interaction (experimental).
   }
   \subsection{Returns}{
     Character string, or \code{NULL} if no session is active.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-HalClient-get_model"></a>}}
+\if{latex}{\out{\hypertarget{method-HalClient-get_model}{}}}
+\subsection{\code{HalClient$get_model()}}{
+  Get the model the current session runs on: the model
+Copilot reported when the session started (it may differ from the one
+requested, see \code{new_session()}), or the one set with
+\code{switch_model()}. Before a session starts, the requested model.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{HalClient$get_model()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Character string, or \code{NULL} if none is known.
   }
 }
 
