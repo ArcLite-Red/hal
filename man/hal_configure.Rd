@@ -97,11 +97,13 @@ permission requests. \code{"auto-allow"} (default) auto-approves;
 whenever the backend requests permission, and denies when the session
 is not interactive. Which calls request permission depends on the
 backend: on copilot, the calls the Copilot CLI asks about; on claude,
-Claude Code's own tools and hal's \code{eval_r} (hal checks it before the
-code runs; tools you register are pre-approved), plus tools from your
-own Claude Code MCP servers outside a \code{hal()} session, where hal does
-not hide them unless you register tools of your own. A function
-receives \code{list(backend, tool_name, input)} on claude and
+Claude Code's own tools and hal's own tools (\code{eval_r} and tools you
+register, checked before they run: allowed under \code{"auto-allow"},
+denied under \code{"auto-deny"}; a function sees them as
+\verb{mcp__r-tools__<name>}), plus tools from your own Claude Code MCP
+servers outside a \code{hal()} session, where hal does not hide them unless
+you register tools of your own. A function receives
+\code{list(backend, tool_name, input)} on claude and
 returns a string containing \code{"allow"} or \code{"deny"}; on copilot it
 receives the raw ACP request \code{params} (\code{options}, \code{toolCall}; there is
 no \code{backend} field) and returns an ACP option id. A function that
@@ -175,12 +177,9 @@ session, and on the copilot and claude backends the CLI's own file and
 shell tools run under your user account. With the default
 \code{permission_policy = "auto-allow"}, none of them ask first (on claude,
 this is \verb{--permission-mode bypassPermissions}).
-\item \strong{Some code runs under every policy.} On claude, tools you register
-(\code{hal_register_tool()} and the like) are pre-approved, so no
-\code{permission_policy} gates them (\code{eval_r} is gated: hal applies the
-policy before running it). \code{hal_do()} and \code{hal_excel()} run the code
-the model writes in your session after only the denylist and the
-timeout; no \code{permission_policy} applies to it.
+\item \strong{Some code runs under every policy.} \code{hal_do()} and \code{hal_excel()}
+run the code the model writes in your session after only the denylist
+and the timeout; no \code{permission_policy} applies to it.
 \item \strong{\code{eval_denylist} is a guardrail, not a sandbox.} It blocks a call only
 when a denied name is written as the function being called (\code{system()},
 \code{base::system()}). \code{do.call("system", ...)}, \code{get("system")()} and

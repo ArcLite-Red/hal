@@ -12,8 +12,11 @@
 # Copilot-shaped `params` object so user code is portable across backends.
 #
 # Used when `permission_policy` is a function or "ask". The other string
-# policies map directly to `--permission-mode` and never round-trip through
-# this tool.
+# policies map to `--permission-mode` for Claude's own tools. hal's own MCP
+# tools are gated separately, by the MCP server itself (tool_gate, #11): it
+# denies them under "auto-deny" and other plain policies, and under "ask"
+# or a function sends the same kind of permission request, named
+# mcp__r-tools__<tool>, before running the tool.
 
 # ------------------------------------------------------------------------------
 # permission_policy = "ask", shared by every backend
@@ -134,11 +137,14 @@
   getOption("hal.permission_policy", "auto-allow")
 }
 
-#' The function the Claude permission_prompt bridge asks for a policy.
+#' The function that answers claude permission requests for a policy: both
+#' Claude's own (the permission_prompt bridge) and the MCP server's checks of
+#' hal's own tools (#11).
 #'
 #' @param policy A permission_policy value.
 #' @return The function itself, `.hal_ask_policy` for `"ask"`, or `NULL`
-#'   for the string policies that map to `--permission-mode` instead.
+#'   for the string policies, which map to `--permission-mode` (and under
+#'   which the MCP server denies hal's own tools, except under "auto-allow").
 #' @keywords internal
 #' @noRd
 .hal_policy_fn <- function(policy) {
@@ -326,6 +332,14 @@
     return(reply("deny", "No permission policy function registered."))
   }
 
+  # eval_r code the denylist will refuse anyway: deny without asking, so
+  # "ask" never asks the user to approve something that cannot run.
+  if (identical(tool_name, "mcp__r-tools__eval_r")) {
+    blocked <- tryCatch(.hal_check_eval_denylist(raw_input$code %||% ""),
+                        error = function(e) NULL)
+    if (!is.null(blocked)) return(reply("deny", blocked))
+  }
+
   params <- list(
     backend   = "claude",
     tool_name = tool_name,
@@ -340,7 +354,9 @@
     "reject-once"
   })
 
-  if (!is.character(decision) || length(decision) != 1L) decision <- "reject-once"
+  if (!is.character(decision) || length(decision) != 1L || is.na(decision)) {
+    decision <- "reject-once"
+  }
   if (grepl("allow", decision, ignore.case = TRUE)) {
     reply("allow", updated_input = raw_input)
   } else {

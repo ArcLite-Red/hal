@@ -82,7 +82,7 @@ test_that("hal_configure says what its safety settings do not stop", {
   expect_match(txt, "do.call(\"system\"", fixed = TRUE)    # denylist bypass
   expect_match(txt, "hal_client()$prompt()", fixed = TRUE)  # unscanned path
   expect_match(txt, "tools you register", fixed = TRUE)     # unscanned output
-  expect_match(txt, "pre-approved", fixed = TRUE)           # claude MCP tools
+  expect_match(txt, "checked before they run", fixed = TRUE)  # claude: hal tools gated (#11)
   expect_match(txt, "hal_do()", fixed = TRUE)               # ungated eval
   expect_match(txt, "setTimeLimit", fixed = TRUE)           # timeout limit
 })

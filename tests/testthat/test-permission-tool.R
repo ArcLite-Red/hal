@@ -904,65 +904,125 @@ test_that("a claude client in a hal() session builds its own permission handler"
 })
 
 # =============================================================================
-# On claude, permission_policy gates eval_r in R (#11)
+# On claude, hal's own tools follow permission_policy (#11)
 # =============================================================================
 
-# Send one eval_r request through a claude client with `policy`; returns
-# whether the code ran and the response the MCP side would get.
-eval_under <- function(policy, code = "1 + 1") {
-  client <- mock_claude_client("basic", permission_policy = policy)
-  withr::defer(client$stop())
-  dir <- withr::local_tempdir()
-  ran <- FALSE
-  client$set_ipc(dir, eval_fn = function(code) {
-    ran <<- TRUE
-    list(result = "2", error = NULL)
-  })
-  writeLines(as.character(jsonlite::toJSON(
-    list(id = "e1", kind = "eval", code = code), auto_unbox = TRUE
-  )), file.path(dir, "request-e1.json"))
-  client$.__enclos_env__$private$process_ipc()
-  resp <- jsonlite::fromJSON(readLines(file.path(dir, "response-e1.json"), warn = FALSE),
-                             simplifyVector = FALSE)
-  list(ran = ran, resp = resp)
+# Run the real generated MCP server script with `gate`, send one tools/call,
+# and (under "ask") answer its permission request with `answer`. Returns the
+# tool result, the permission request it sent (or NULL), and the IPC dir.
+call_gated_tool <- function(gate, tool = "add", arguments = list(x = 1, y = 2),
+                            answer = '{"behavior":"allow","updatedInput":{}}') {
+  testthat::skip_on_cran()
+  ipc_dir <- withr::local_tempdir(.local_envir = parent.frame())
+  tools <- list(
+    add = list(name = "add", description = "Add",
+               fun = function(x, y) as.character(x + y)),
+    hal_help = list(name = "hal_help", description = "Help",
+                    fun = function(topic = "") "help text")
+  )
+  mcp <- hal:::build_mcp_script(tools, ipc_dir = ipc_dir, backend = "claude",
+                                tool_gate = gate)
+  withr::defer(unlink(c(mcp$script_path, mcp$tools_path)), envir = parent.frame())
+  proc <- processx::process$new(mcp$rscript, c("--vanilla", mcp$script_path),
+                                stdin = "|", stdout = "|", stderr = "|")
+  withr::defer(if (proc$is_alive()) proc$kill(), envir = parent.frame())
+
+  msg <- jsonlite::toJSON(list(jsonrpc = "2.0", id = 1, method = "tools/call",
+                               params = list(name = tool, arguments = arguments)),
+                          auto_unbox = TRUE)
+  proc$write_input(paste0(msg, "\n"))
+
+  perm <- NULL
+  out <- ""
+  deadline <- Sys.time() + 30
+  while (Sys.time() < deadline) {
+    reqs <- list.files(ipc_dir, pattern = "^request-perm-.*[.]json$", full.names = TRUE)
+    if (length(reqs) && is.null(perm)) {
+      perm <- jsonlite::fromJSON(readLines(reqs[1], warn = FALSE))
+      unlink(reqs[1])
+      resp <- jsonlite::toJSON(list(id = perm$id, result = answer, error = NULL),
+                               auto_unbox = TRUE, null = "null")
+      tmp <- tempfile(tmpdir = ipc_dir)
+      writeLines(resp, tmp)
+      file.rename(tmp, file.path(ipc_dir, paste0("response-", perm$id, ".json")))
+    }
+    proc$poll_io(200)
+    out <- paste0(out, proc$read_output())
+    if (grepl("\n", out, fixed = TRUE)) break
+  }
+  result <- jsonlite::fromJSON(strsplit(out, "\n", fixed = TRUE)[[1]][1],
+                               simplifyVector = FALSE)$result
+  list(result = result, perm = perm,
+       text = result$content[[1]]$text, error = isTRUE(result$isError))
 }
 
-test_that("auto-allow runs eval_r; auto-deny refuses it", {
-  expect_true(eval_under("auto-allow")$ran)
-  out <- eval_under("auto-deny")
-  expect_false(out$ran)
-  expect_match(out$resp$error, "auto-deny", fixed = TRUE)
+test_that("gate 'allow' runs hal tools without asking", {
+  out <- call_gated_tool("allow")
+  expect_false(out$error)
+  expect_identical(out$text, "3")
+  expect_null(out$perm)
 })
 
-test_that("a function policy decides eval_r and sees the code", {
-  seen <- NULL
-  out <- eval_under(function(params) {
-    seen <<- params
-    "allow"
-  }, code = "sum(1:3)")
-  expect_true(out$ran)
-  expect_identical(seen$backend, "claude")
-  expect_identical(seen$tool_name, "eval_r")
-  expect_identical(seen$input$code, "sum(1:3)")
+test_that("gate 'deny' refuses hal tools without asking, except hal_help", {
+  out <- call_gated_tool("deny")
+  expect_true(out$error)
+  expect_match(out$text, "add was not run", fixed = TRUE)
+  expect_null(out$perm)
 
-  expect_false(eval_under(function(params) "deny")$ran)
-  expect_warning(
-    out <- eval_under(function(params) stop("policy boom")),
-    "permission_policy function errored"
-  )
-  expect_false(out$ran)
+  help <- call_gated_tool("deny", tool = "hal_help", arguments = list(topic = "x"))
+  expect_false(help$error)
 })
 
-test_that("ask asks in the console, showing the code, before eval_r runs", {
-  asked <- NULL
-  answer <- TRUE
-  local_mocked_bindings(.hal_ask_permission = function(tool_name, input, ...) {
-    asked <<- list(tool = tool_name, code = input$code)
-    list(allow = answer, reason = "")
-  })
-  expect_true(eval_under("ask", code = "file.remove('x')")$ran)
-  expect_identical(asked, list(tool = "eval_r", code = "file.remove('x')"))
+test_that("gate 'ask' asks first, as mcp__r-tools__<name>, and obeys the answer", {
+  out <- call_gated_tool("ask")
+  expect_identical(out$perm$kind, "permission")
+  expect_identical(out$perm$tool_name, "mcp__r-tools__add")
+  expect_equal(out$perm$input$x, 1)
+  expect_false(out$error)
+  expect_identical(out$text, "3")
 
-  answer <- FALSE
-  expect_false(eval_under("ask")$ran)
+  denied <- call_gated_tool("ask",
+    answer = '{"behavior":"deny","message":"Denied by hal permission policy."}')
+  expect_true(denied$error)
+  expect_match(denied$text, "Denied by hal permission policy", fixed = TRUE)
+})
+
+test_that("the claude client maps its policy to the server's gate", {
+  gate <- function(p) {
+    client <- mock_claude_client("basic", permission_policy = p)
+    client$.__enclos_env__$private$tool_gate()
+  }
+  expect_identical(gate("auto-allow"), "allow")
+  expect_identical(gate("ask"), "ask")
+  expect_identical(gate(function(params) "allow"), "ask")
+  # auto-deny and raw Claude modes (e.g. "plan", passed straight through).
+  expect_identical(gate("auto-deny"), "deny")
+  expect_identical(gate("plan"), "deny")
+})
+
+test_that("eval_r code the denylist refuses is denied without asking", {
+  asked <- FALSE
+  out <- hal:::.hal_ipc_permission_fn(list(
+    id = "d1", tool_name = "mcp__r-tools__eval_r",
+    input = list(code = "system('rm -rf ~')")
+  ), policy = function(params) { asked <<- TRUE; "allow" })
+  parsed <- jsonlite::fromJSON(out$result, simplifyVector = FALSE)
+  expect_identical(parsed$behavior, "deny")
+  expect_match(parsed$message, "denylist", fixed = TRUE)
+  expect_false(asked)
+})
+
+test_that("an NA decision denies", {
+  out <- hal:::.hal_ipc_permission_fn(list(
+    id = "n1", tool_name = "mcp__r-tools__eval_r", input = list(code = "1")
+  ), policy = function(params) NA_character_)
+  expect_identical(jsonlite::fromJSON(out$result)$behavior, "deny")
+})
+
+test_that("ask denies an eval_r request when the session is not interactive", {
+  skip_if(interactive(), "needs a non-interactive session")
+  out <- hal:::.hal_ipc_permission_fn(list(
+    id = "a1", tool_name = "mcp__r-tools__eval_r", input = list(code = "1 + 1")
+  ), policy = hal:::.hal_ask_policy)
+  expect_identical(jsonlite::fromJSON(out$result)$behavior, "deny")
 })

@@ -63,11 +63,13 @@
 #'   whenever the backend requests permission, and denies when the session
 #'   is not interactive. Which calls request permission depends on the
 #'   backend: on copilot, the calls the Copilot CLI asks about; on claude,
-#'   Claude Code's own tools and hal's `eval_r` (hal checks it before the
-#'   code runs; tools you register are pre-approved), plus tools from your
-#'   own Claude Code MCP servers outside a `hal()` session, where hal does
-#'   not hide them unless you register tools of your own. A function
-#'   receives `list(backend, tool_name, input)` on claude and
+#'   Claude Code's own tools and hal's own tools (`eval_r` and tools you
+#'   register, checked before they run: allowed under `"auto-allow"`,
+#'   denied under `"auto-deny"`; a function sees them as
+#'   `mcp__r-tools__<name>`), plus tools from your own Claude Code MCP
+#'   servers outside a `hal()` session, where hal does not hide them unless
+#'   you register tools of your own. A function receives
+#'   `list(backend, tool_name, input)` on claude and
 #'   returns a string containing `"allow"` or `"deny"`; on copilot it
 #'   receives the raw ACP request `params` (`options`, `toolCall`; there is
 #'   no `backend` field) and returns an ACP option id. A function that
@@ -127,12 +129,9 @@
 #'   shell tools run under your user account. With the default
 #'   `permission_policy = "auto-allow"`, none of them ask first (on claude,
 #'   this is `--permission-mode bypassPermissions`).
-#' - **Some code runs under every policy.** On claude, tools you register
-#'   (`hal_register_tool()` and the like) are pre-approved, so no
-#'   `permission_policy` gates them (`eval_r` is gated: hal applies the
-#'   policy before running it). `hal_do()` and `hal_excel()` run the code
-#'   the model writes in your session after only the denylist and the
-#'   timeout; no `permission_policy` applies to it.
+#' - **Some code runs under every policy.** `hal_do()` and `hal_excel()`
+#'   run the code the model writes in your session after only the denylist
+#'   and the timeout; no `permission_policy` applies to it.
 #' - **`eval_denylist` is a guardrail, not a sandbox.** It blocks a call only
 #'   when a denied name is written as the function being called (`system()`,
 #'   `base::system()`). `do.call("system", ...)`, `get("system")()` and
