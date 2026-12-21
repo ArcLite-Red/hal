@@ -744,3 +744,19 @@ test_that("an unlisted model the session runs on anyway does not warn", {
   res <- expect_no_warning(client$new_session())
   expect_identical(res$models$currentModelId, "preview-model")
 })
+
+test_that("an empty model id does not break session start", {
+  # Regression: the once-per-session record cannot take an empty name.
+  local_model_warnings_unshown()
+  client <- mock_client("basic", model = "")
+  withr::defer(client$stop())
+  expect_no_error(client$new_session())
+})
+
+test_that("the warning points to hal_status() for where the model is set", {
+  local_model_warnings_unshown()
+  client <- mock_client("basic", model = "claude-sonnet-4.6")
+  withr::defer(client$stop())
+  w <- expect_warning(client$new_session(), class = "hal_model_warning")
+  expect_match(conditionMessage(w), "hal_status()", fixed = TRUE)
+})

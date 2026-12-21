@@ -575,16 +575,19 @@ HalClient <- R6::R6Class(
     ipc_eval_fn = NULL,
     ipc_permission_fn = NULL,
 
-    # Tell the user, once per client, when the model hal asked for is not in
-    # the session's model list: Copilot retires ids (it dropped
-    # claude-sonnet-4.6), and a stale default or HAL_MODEL_COPILOT otherwise
-    # fails or falls back with no explanation. Detect and tell only: hal
-    # does not pick a replacement (models differ in premium cost).
+    # Tell the user, once per R session per model id, when the model hal
+    # asked for is not in the session's model list: Copilot retires ids (it
+    # dropped claude-sonnet-4.6), and a stale default or HAL_MODEL_COPILOT
+    # otherwise fails or falls back with no explanation. Detect and tell
+    # only: hal does not pick a replacement (models differ in premium cost).
     check_model = function(result) {
       wanted <- private$model_id
       # Once per R session per model id: hal_do() workers, hal_models() and
       # hal_reset() each build a new client.
-      if (is.null(wanted) || isTRUE(.hal_model_warned[[wanted]])) return(invisible())
+      if (!is.character(wanted) || length(wanted) != 1L || is.na(wanted) ||
+          !nzchar(wanted) || isTRUE(.hal_model_warned[[wanted]])) {
+        return(invisible())
+      }
       ids <- vapply(result$models$availableModels %||% list(),
                     function(m) as.character(m$modelId %||% NA_character_),
                     character(1))
@@ -597,7 +600,7 @@ HalClient <- R6::R6Class(
       current <- current %||% "Copilot's default"
       cli::cli_warn(c(
         "!" = "Model {.val {wanted}} is not available on Copilot; this session uses {.val {current}}.",
-        "i" = "See {.code hal_models()} for the available models, then set {.envvar HAL_MODEL_COPILOT} or {.code hal_configure(default_model = ...)}."
+        "i" = "Choose one from {.code hal_models()} and change the setting {.val {wanted}} came from; {.code hal_status()} shows where your model is set."
       ), class = c("hal_model_warning", "hal_warning"))
       invisible()
     },

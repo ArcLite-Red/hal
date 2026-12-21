@@ -16,10 +16,9 @@
 #'   `"slow"` (default: `"medium"`).
 #' @param default_model Character; default model identifier, for every
 #'   backend. Overrides the `HAL_MODEL_*` environment variables; see
-#'   "Defaults from .Renviron". On copilot, model ids are retired over time:
-#'   if the requested model is not in Copilot's list, hal warns (once per R
-#'   session) and names the model the session uses instead; it does not
-#'   pick a replacement. [hal_models()] lists what is available.
+#'   "Defaults from .Renviron". Copilot retires model ids over time; see
+#'   [hal_models()] for the current list and [HalClient] (`new_session()`)
+#'   for the warning hal gives when a requested model is not offered.
 #' @param system_prompt Character; custom system prompt. Use `NULL` to keep
 #'   the current prompt. The placeholder `{user}` is replaced with the
 #'   current login name.
