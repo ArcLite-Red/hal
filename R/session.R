@@ -144,6 +144,25 @@
   invisible(session)
 }
 
+#' The model a hal() session is actually running on
+#'
+#' The client's `get_model()` (on copilot, the model Copilot reported, which
+#' can differ from the requested one after a fallback from a retired id,
+#' #37), else the requested `session$model`. For reporting only:
+#' `session$model` itself stays the requested model, which hal(model = ...)
+#' compares against.
+#' @keywords internal
+#' @noRd
+.hal_session_model <- function(session) {
+  actual <- tryCatch(session$chat$get_client()$get_model(),
+                     error = function(e) NULL)
+  if (is.character(actual) && length(actual) == 1L && !is.na(actual) &&
+      nzchar(actual)) {
+    return(actual)
+  }
+  session$model
+}
+
 #' Ensure a session exists (lazy init)
 #'
 #' @return The session environment.

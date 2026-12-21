@@ -498,6 +498,12 @@ HalClient <- R6::R6Class(
       if (!is.null(gen) && !identical(gen, private$generation)) {
         session_id <- NULL  # the CLI restarted; next prompt starts a session
       }
+      # Leaving the throwaway session for good: forget its model, so a
+      # hal_ask() per row does not grow the map without bound.
+      leaving <- private$session_id
+      if (!is.null(leaving) && !identical(leaving, as.vector(session_id))) {
+        private$session_models[[leaving]] <- NULL
+      }
       private$session_id <- as.vector(session_id)
       invisible(self)
     },

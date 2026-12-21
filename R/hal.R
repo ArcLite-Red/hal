@@ -157,15 +157,10 @@ hal <- function(..., model = NULL, use_env = NULL,
 
   if (is.null(response_text)) return(invisible(NULL))
 
-  # The model the session actually ran on (Copilot may have fallen back from
-  # a retired id, #37), for hal_usage() and hal_status().
-  actual <- tryCatch(session$chat$get_client()$get_model(), error = function(e) NULL)
-  if (is.character(actual) && length(actual) == 1L && nzchar(actual)) {
-    session$model <- actual
-  }
-
-  # Record turn for hal_usage()
-  .hal_record_turn(model = session$model)
+  # Record turn for hal_usage(), under the model the session actually ran on
+  # (Copilot may have fallen back from a retired id, #37). session$model
+  # stays the requested model: hal(model = ...) compares against it.
+  .hal_record_turn(model = .hal_session_model(session))
 
   # Display with formatting
   .hal_display_response(response_text)

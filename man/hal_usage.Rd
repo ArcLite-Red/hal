@@ -20,7 +20,9 @@ summary including the session total.
 }
 \description{
 Tallies \code{hal()} turns by model and, when tier info is available, computes
-cumulative Copilot billing units. Usage is tracked per session in memory
+cumulative Copilot billing units. Each turn counts under the model it
+actually ran on, which on copilot can differ from the requested one if
+Copilot no longer offers it. Usage is tracked per session in memory
 and cleared by \code{\link[=hal_reset]{hal_reset()}}.
 }
 \examples{

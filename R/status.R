@@ -28,7 +28,9 @@
 #'   `backend_source` and `model_source` say where each value came from: an
 #'   R option, an environment variable such as `HAL_BACKEND` (see "Defaults
 #'   from .Renviron" in [hal_configure()]), the active session, or hal's
-#'   automatic default. `skills` describes hal's
+#'   automatic default. With an active session, `model` is the model it
+#'   actually runs on, which on copilot can differ from the requested one if
+#'   Copilot no longer offers it. `skills` describes hal's
 #'   Posit Assistant skills in `~/.posit/assistant/skills/`: `"not installed"`,
 #'   `"out of date"` (installed by an older hal), `"up to date"`, or `NA` when
 #'   the backend option is invalid (the skills are not checked then) or the
@@ -108,7 +110,7 @@ hal_status <- function() {
   session <- tryCatch(.hal_get_session(), error = function(e) NULL)
   session_active <- !is.null(session) && !is.null(session$chat)
   if (session_active) {
-    model <- session$model
+    model <- .hal_session_model(session)
     model_source <- "active session"
     n_turns <- tryCatch(length(session$chat$get_turns()), error = function(e) NA_integer_)
     cli::cli_alert_success(

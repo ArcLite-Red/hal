@@ -788,3 +788,16 @@ test_that("get_model() follows switch_model() and each session across a swap", {
   client$restore_session(saved)
   expect_identical(client$get_model(), "gpt-4.1")
 })
+
+test_that("restoring a session forgets the throwaway session's model", {
+  # Otherwise a hal_ask() per row grows the map without bound.
+  local_model_warnings_unshown()
+  client <- mock_client("basic", model = "mock-model")
+  withr::defer(client$stop())
+  client$new_session()
+  for (i in 1:3) {
+    saved <- client$swap_session()
+    client$restore_session(saved)
+  }
+  expect_length(client$.__enclos_env__$private$session_models, 1L)
+})
