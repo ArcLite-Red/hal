@@ -174,6 +174,11 @@ HalClientClaude <- R6::R6Class(
       prefix <- private$cli_info$prefix_args
       if (!is.null(prefix)) args <- c(prefix, args)
 
+      # Each turn starts a fresh CLI and MCP server, so an eval_r request
+      # already in the IPC directory belongs to a dead turn: refuse it
+      # rather than run it in this one (covers every way a stop can miss it).
+      tryCatch(private$process_ipc(refuse = TRUE), error = function(e) NULL)
+
       private$cancelled <- FALSE
       private$process <- processx::process$new(
         command = private$cli_info$command,
@@ -186,10 +191,16 @@ HalClientClaude <- R6::R6Class(
       resp <- tryCatch(
         private$receive_stream(timeout = timeout),
         interrupt = function(cnd) {
-          private$cancelled <- TRUE
-          if (private$process$is_alive()) private$process$kill()
+          private$stop_turn()
           cli::cli_inform(c("!" = "Prompt interrupted."))
           private$partial_response %||% hal_response(stop_reason = "interrupted")
+        },
+        error = function(e) {
+          # A timeout, or an error in a callback: stop the turn too, so its
+          # tools and late eval_r requests do not outlive it (as on copilot,
+          # #29). The session stays resumable: the CLI keeps it by id.
+          private$stop_turn()
+          stop(e)
         }
       )
 
@@ -202,19 +213,19 @@ HalClientClaude <- R6::R6Class(
 
     #' @description Cancel an in-flight prompt.
     cancel = function() {
-      private$cancelled <- TRUE
+      # Only while a prompt is running: idle, the last turn's process tree
+      # may hold something the model started on purpose (a dev server).
       if (!is.null(private$process) && private$process$is_alive()) {
-        private$process$kill()
+        private$stop_turn()
       }
       invisible(self)
     },
 
     #' @description Stop the client and reset session state.
     stop = function() {
-      if (!is.null(private$process) && private$process$is_alive()) {
-        # The tree: `claude -p` runs an MCP server and tools as children.
-        private$process$kill_tree()
-      }
+      # The tree: `claude -p` runs an MCP server and tools as children,
+      # which can outlive it, so not gated on is_alive().
+      if (!is.null(private$process)) private$kill_process()
       private$cleanup_prompt_file()
       private$process <- NULL
       private$started <- FALSE
@@ -530,7 +541,8 @@ HalClientClaude <- R6::R6Class(
         # 30s, roughly double that when plot vision re-renders) can burn the
         # whole prompt budget and abort a turn that was proceeding normally.
         ipc_start <- Sys.time()
-        n_ipc <- private$process_ipc()
+        # Once cancelled (e.g. cancel() from a callback above), refuse.
+        n_ipc <- private$process_ipc(refuse = private$cancelled)
         if (isTRUE(n_ipc > 0L)) {
           deadline <- deadline +
             as.numeric(difftime(Sys.time(), ipc_start, units = "secs"))
@@ -706,13 +718,41 @@ HalClientClaude <- R6::R6Class(
       invisible()
     },
 
+    # Stop the running turn (Ctrl+C, cancel(), or an error in prompt()).
+    # Kill the whole process tree: `claude -p` runs its tools (a Bash
+    # command, the MCP server that serves eval_r) as children, which kill()
+    # would leave running. kill_tree() finds them even if `claude` itself
+    # has already exited, so it is not gated on is_alive(). Then refuse any
+    # eval_r request already written, so it does not run on the next prompt
+    # (as the copilot client does since #28). Each step is guarded: a
+    # failure here must not replace the partial response or the original
+    # error.
+    stop_turn = function() {
+      private$cancelled <- TRUE
+      if (!is.null(private$process)) private$kill_process()
+      tryCatch(private$process_ipc(refuse = TRUE), error = function(e) NULL)
+      invisible()
+    },
+
+    # Kill the CLI's process tree; if that fails (e.g. ps is unsupported on
+    # this platform), at least kill `claude` itself. Never raises.
+    kill_process = function() {
+      tryCatch(
+        private$process$kill_tree(),
+        error = function(e) tryCatch(private$process$kill(), error = function(e2) NULL)
+      )
+      invisible()
+    },
+
     # Process pending IPC requests from the MCP subprocess.
     # Dispatches by req$kind ("eval" | "permission"). Shares the protocol
     # with HalClient::process_ipc so any future refactor can lift this to
     # a shared helper.
     # Returns the number of requests actually handled, so the caller can
     # credit the elapsed time back to the prompt deadline.
-    process_ipc = function() {
+    # With `refuse = TRUE` (after a stopped turn), every request is answered
+    # with an error and nothing runs.
+    process_ipc = function(refuse = FALSE) {
       if (is.null(private$ipc_dir)) return(0L)
       if (!dir.exists(private$ipc_dir)) return(0L)
 
@@ -729,8 +769,11 @@ HalClientClaude <- R6::R6Class(
         unlink(req_file)
 
         kind <- req$kind %||% "eval"
-        result <- if (identical(kind, "permission") &&
-                      is.function(private$ipc_permission_fn)) {
+        result <- if (refuse) {
+          list(result = NULL,
+               error = "The turn was stopped, so this request was not run.")
+        } else if (identical(kind, "permission") &&
+                   is.function(private$ipc_permission_fn)) {
           tryCatch(
             private$ipc_permission_fn(req),
             error = function(e) list(

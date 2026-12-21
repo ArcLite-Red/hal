@@ -236,7 +236,10 @@ HalChat <- R6::R6Class(
     #' On the copilot backend, this also stops the agent's turn in the CLI;
     #' if the CLI does not stop within 5 seconds, hal restarts it and the
     #' model no longer remembers the conversation (see [HalClient]
-    #' `$cancel()`).
+    #' `$cancel()`). On the claude backend, it ends the CLI and the tools it
+    #' started (such as a running Bash command); the session stays
+    #' resumable. On both, `eval_r` requests the stopped turn had already
+    #' sent are refused rather than run.
     #'
     #' @return Invisibly returns `self`.
     cancel = function() {
