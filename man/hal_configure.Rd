@@ -107,7 +107,9 @@ you register tools of your own. A function receives
 returns a string containing \code{"allow"} or \code{"deny"}; on copilot it
 receives the raw ACP request \code{params} (\code{options}, \code{toolCall}; there is
 no \code{backend} field) and returns an ACP option id. A function that
-errors, or returns neither, denies. Takes effect on next session init
+errors, or returns neither, denies. On claude, \code{eval_r} code that
+\code{eval_denylist} refuses is denied without asking and without calling a
+function policy. Takes effect on next session init
 (call \code{hal_reset()} to apply immediately). The workers that \code{hal_do()}
 and \code{hal_excel()} start read it on every call.}
 

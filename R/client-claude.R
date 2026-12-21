@@ -159,8 +159,9 @@ HalClientClaude <- R6::R6Class(
         if (isTRUE(private$mcp_strict)) {
           args <- c(args, "--strict-mcp-config")
         }
-        # Pre-approve our MCP tools so bypassPermissions or default mode
-        # passes them through without inline permission round-trips.
+        # Pre-approve our MCP tools, so Claude Code does not ask about them;
+        # hal applies permission_policy to them itself, in the MCP server and
+        # (for eval_r) in this client (tool_gate(), #11).
         tool_names <- paste0("mcp__r-tools__", names(private$registered_tools))
         args <- c(args, "--allowedTools", paste(tool_names, collapse = ","))
       }
@@ -249,6 +250,7 @@ HalClientClaude <- R6::R6Class(
       private$ipc_dir <- NULL
       private$ipc_eval_fn <- NULL
       private$ipc_permission_fn <- NULL
+      private$approved_evals <- character()
       private$latest_rate_limit <- NULL
       invisible(self)
     },
@@ -402,6 +404,7 @@ HalClientClaude <- R6::R6Class(
     ipc_dir = NULL,
     ipc_eval_fn = NULL,
     ipc_permission_fn = NULL,
+    approved_evals = character(),
     latest_rate_limit = NULL,
 
     # Set up the permission_prompt bridge when the policy is "ask" or a
@@ -740,15 +743,50 @@ HalClientClaude <- R6::R6Class(
 
     # How the MCP server gates hal's own tools (#11). Claude Code runs them
     # without asking (they are in --allowedTools), so the server checks
-    # before running one: "allow" under "auto-allow"; "ask" under "ask" or
-    # a function (a permission request to this client, answered by the
-    # bridge's handler with this client's policy); "deny" under anything
-    # else ("auto-deny", or a raw Claude mode passed through).
+    # before running one: "allow" under "auto-allow" (or the raw mode
+    # "bypassPermissions", the same thing); "ask" under "ask" or a function
+    # (a permission request to this client, answered by the bridge's
+    # handler with this client's policy); "deny" under anything else
+    # ("auto-deny", or another raw Claude mode passed through).
     tool_gate = function() {
       p <- private$permission_policy
-      if (identical(p, "auto-allow")) return("allow")
+      if (identical(p, "auto-allow") || identical(p, "bypassPermissions")) {
+        return("allow")
+      }
       if (!is.null(.hal_policy_fn(p))) return("ask")
       "deny"
+    },
+
+    # The MCP server's check lives in a script in tempdir(), which a model
+    # allowed to write files could edit, and anything can drop a request
+    # file in the IPC directory. So for eval_r, the one tool that runs code
+    # in the user's session, this client enforces the gate itself too: under
+    # "deny" it refuses every eval request, and under "ask" it runs only
+    # code its own permission handler has just approved (one approval, one
+    # run). Registered tools run inside the MCP server and rely on its check.
+    note_eval_approval = function(req, out) {
+      if (!identical(req$tool_name, "mcp__r-tools__eval_r")) return(invisible())
+      verdict <- tryCatch(jsonlite::fromJSON(out$result %||% "")$behavior,
+                          error = function(e) NULL)
+      code <- req$input$code
+      if (identical(verdict, "allow") && is.character(code) && length(code) == 1L) {
+        private$approved_evals <- c(private$approved_evals, code)
+      }
+      invisible()
+    },
+
+    eval_refused = function(code) {
+      gate <- private$tool_gate()
+      if (identical(gate, "allow")) return(NULL)
+      if (identical(gate, "ask")) {
+        i <- match(code, private$approved_evals)
+        if (!is.na(i)) {
+          private$approved_evals <- private$approved_evals[-i]
+          return(NULL)
+        }
+        return("eval_r was not run: this code was not approved under permission_policy.")
+      }
+      "eval_r was not run: permission_policy denied it."
     },
 
     # Kill the CLI's process tree; if that fails (e.g. ps is unsupported on
@@ -791,23 +829,30 @@ HalClientClaude <- R6::R6Class(
                error = "The turn was stopped, so this request was not run.")
         } else if (identical(kind, "permission") &&
                    is.function(private$ipc_permission_fn)) {
-          tryCatch(
+          out <- tryCatch(
             private$ipc_permission_fn(req),
             error = function(e) list(
               result = NULL,
               error = paste("IPC permission error:", conditionMessage(e))
             )
           )
+          private$note_eval_approval(req, out)
+          out
         } else if (identical(kind, "eval") &&
                    is.function(private$ipc_eval_fn) &&
                    !is.null(req$code)) {
-          tryCatch(
-            private$ipc_eval_fn(req$code),
-            error = function(e) list(
-              result = NULL,
-              error = paste("IPC eval error:", conditionMessage(e))
+          refused <- private$eval_refused(req$code)
+          if (!is.null(refused)) {
+            list(result = NULL, error = refused)
+          } else {
+            tryCatch(
+              private$ipc_eval_fn(req$code),
+              error = function(e) list(
+                result = NULL,
+                error = paste("IPC eval error:", conditionMessage(e))
+              )
             )
-          )
+          }
         } else {
           list(result = NULL,
                error = paste0("No IPC handler for kind: ", kind))

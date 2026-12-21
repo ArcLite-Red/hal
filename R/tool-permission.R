@@ -248,6 +248,7 @@
 .hal_permission_prompt_tool_def <- function() {
   list(
     name = "permission_prompt",
+    internal = TRUE,  # the bridge itself; exempt from the claude tool gate
     description = paste(
       "hal-internal: bridges Claude Code permission requests back to the",
       "user's R session. Called automatically when --permission-prompt-tool",

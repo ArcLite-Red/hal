@@ -48,6 +48,7 @@
 
   list(
     name = "hal_help",
+    internal = TRUE,  # read-only; exempt from the claude tool gate (#11)
     description = paste(
       "Return rendered R help text for a hal package topic. Use this when",
       "the user asks about hal's features, functions, or how to use them",

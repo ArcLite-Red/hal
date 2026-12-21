@@ -73,7 +73,9 @@
 #'   returns a string containing `"allow"` or `"deny"`; on copilot it
 #'   receives the raw ACP request `params` (`options`, `toolCall`; there is
 #'   no `backend` field) and returns an ACP option id. A function that
-#'   errors, or returns neither, denies. Takes effect on next session init
+#'   errors, or returns neither, denies. On claude, `eval_r` code that
+#'   `eval_denylist` refuses is denied without asking and without calling a
+#'   function policy. Takes effect on next session init
 #'   (call `hal_reset()` to apply immediately). The workers that `hal_do()`
 #'   and `hal_excel()` start read it on every call.
 #' @param session_quiet Logical; suppress informational messages from the
