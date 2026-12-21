@@ -1,5 +1,11 @@
 # hal (development version)
 
+* Project memory (`hal.md`) is removed. `hal()` no longer offers to create a
+  `hal.md` file in the working directory, and no longer reads one into the
+  first prompt of a session. The `hal.memory_file` and `hal.memory_prompt`
+  options are ignored. An existing `hal.md` is left untouched; delete it if
+  you no longer want it, or paste what matters into your prompt.
+
 * `hal_do()` and `hal_excel()` now stop each disposable worker's client as
   soon as it finishes. Before, the worker's Copilot CLI process, or on
   claude its temporary MCP and IPC files, stayed until garbage collection;

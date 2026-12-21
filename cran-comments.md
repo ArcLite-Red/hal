@@ -43,14 +43,12 @@ This is a new submission (hal 0.1.4).
   explanation rather than "could not find function".
 
 - **File writes**: the package writes only to `tempfile()`/`tempdir()`
-  during checks and tests. The one runtime exception is an optional
-  per-project memory file (`hal.md`) in the working directory, which falls
-  under the policy's interactive-session exception: hal **asks the user for
-  confirmation** (`utils::askYesNo()`, default "no") and writes only on an
-  explicit yes. It never asks or writes in a non-interactive session, asks
-  at most once per folder per R session, and the offer can be switched off
-  entirely with `options(hal.memory_prompt = FALSE)`. An existing file is
-  read but never overwritten.
+  during checks and tests, and at run time unless the user calls a function
+  whose only job is to write elsewhere: `hal_install_skills()` copies
+  hal's skill files into another tool's skills folder. It asks first in an
+  interactive session and requires an explicit `dest` otherwise. (hal 0.1.4
+  could also offer to create a `hal.md` file in the working directory; that
+  feature was removed.)
 
 - **Subprocesses**: runtime operation spawns the user's locally installed
   CLI via 'processx'. On CRAN machines no subprocess is ever spawned
