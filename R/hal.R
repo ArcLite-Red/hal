@@ -62,7 +62,7 @@ hal <- function(..., model = NULL, use_env = NULL,
     session <- .hal_get_session()
     info <- list(
       active = !is.null(session$chat),
-      model = session$model,
+      model = .hal_session_model(session),  # actual, as in hal_status()
       turns = if (!is.null(session$chat)) length(session$chat$get_turns()) else 0L,
       tools = session$tool_names %||% character(),
       spawn_count = session$spawn_count %||% 0L

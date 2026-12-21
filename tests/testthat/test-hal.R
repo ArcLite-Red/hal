@@ -131,3 +131,34 @@ test_that("hal_status() shows the model the active session runs on", {
   res <- suppressMessages(hal_status())
   expect_identical(res$model, "claude-sonnet-5")
 })
+
+test_that("hal_status() also names the requested model and where it is set", {
+  # #36's warning points to hal_status() for where the model is set.
+  fake_session <- new.env()
+  fake_session$model <- "claude-sonnet-4.6"
+  fake_session$chat <- list(
+    get_turns = function() list(),
+    get_client = function() list(get_model = function() "claude-sonnet-5")
+  )
+  withr::local_options(hal.backend = "copilot", hal.default_model = NULL)
+  withr::local_envvar(HAL_MODEL_COPILOT = "claude-sonnet-4.6")
+  local_mocked_bindings(
+    .hal_get_session = function() fake_session,
+    .hal_status_cli = function(backend) list(ok = TRUE, detail = "ok", next_step = NULL),
+    .hal_status_skills = function() "up to date"
+  )
+  res <- suppressMessages(hal_status())
+  expect_match(res$model_source, "requested claude-sonnet-4.6", fixed = TRUE)
+  expect_match(res$model_source, "HAL_MODEL_COPILOT", fixed = TRUE)
+})
+
+test_that("hal(inspect = TRUE) reports the model the session runs on", {
+  fake_session <- new.env()
+  fake_session$model <- "claude-sonnet-4.6"
+  fake_session$chat <- list(
+    get_turns = function() list(),
+    get_client = function() list(get_model = function() "claude-sonnet-5")
+  )
+  local_mocked_bindings(.hal_get_session = function() fake_session)
+  expect_identical(hal(inspect = TRUE)$model, "claude-sonnet-5")
+})

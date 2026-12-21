@@ -15,7 +15,8 @@ R option, an environment variable such as \code{HAL_BACKEND} (see "Defaults
 from .Renviron" in \code{\link[=hal_configure]{hal_configure()}}), the active session, or hal's
 automatic default. With an active session, \code{model} is the model it
 actually runs on, which on copilot can differ from the requested one if
-Copilot no longer offers it. \code{skills} describes hal's
+Copilot no longer offers it; \code{model_source} then also names the
+requested model and where it is set. \code{skills} describes hal's
 Posit Assistant skills in \verb{~/.posit/assistant/skills/}: \code{"not installed"},
 \code{"out of date"} (installed by an older hal), \code{"up to date"}, or \code{NA} when
 the backend option is invalid (the skills are not checked then) or the
