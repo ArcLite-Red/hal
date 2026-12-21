@@ -98,23 +98,6 @@ hal <- function(..., model = NULL, use_env = NULL,
   session$eval_caller_env <- parent.frame()
   session$eval_r_assigned <- character()
 
-  # Offer to create hal.md if absent (asks first; never writes unasked)
-  .hal_ensure_memory_file()
-
-  # Inject hal.md project memory on first turn of a session
-  if (!isTRUE(session$memory_injected)) {
-    memory_content <- .hal_read_memory_file()
-    if (nzchar(memory_content)) {
-      prompt <- paste0(
-        prompt,
-        "\n\n[Project memory from hal.md -- read for context, ",
-        "update via edit tool when you learn something worth preserving:\n",
-        memory_content, "\n]"
-      )
-    }
-    session$memory_injected <- TRUE
-  }
-
   # Inject environment context
   # NULL (default) = auto-detect: inject when the prompt references an
   #   object that exists in the caller's environment

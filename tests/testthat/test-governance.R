@@ -193,11 +193,7 @@ test_that("hal() lets a credential block through its error handler", {
   }
   fake_session <- new.env()
   fake_session$chat <- list(chat = cred_error)
-  fake_session$memory_injected <- TRUE
-  local_mocked_bindings(
-    .hal_ensure_session = function(...) fake_session,
-    .hal_ensure_memory_file = function(...) invisible(NULL)
-  )
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
   # A plain tryCatch, as calling code would write it: expect_error(class =)
   # would also match the credential error as the *parent* of the transport
   # error, which is the bug.

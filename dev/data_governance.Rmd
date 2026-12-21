@@ -68,7 +68,6 @@ Sent to the selected provider as part of a request:
 | A description of R objects in the calling environment — names, classes, dimensions, column names/types | When `use_env = TRUE`, or when auto-detection judges the prompt to reference them | Auto-detect |
 | **Results of `eval_r`** — output of R code the model asked to run, which may contain actual data values | When the model calls `eval_r` | Tool enabled |
 | **Plot images** (PNG) rendered by `eval_r` | claude backend | `plot_vision = TRUE` |
-| Contents of `hal.md`, if present in the working directory | First turn of a session | Read if present |
 | Custom tool results | When the user has registered tools and the model calls them | Opt-in |
 
 The two rows in bold are where **actual data values**, rather than metadata,
@@ -119,10 +118,12 @@ logged, written to disk, or used to authenticate anything. The watch-list is
 | Path | Contents | When |
 |---|---|---|
 | `tempdir()` | IPC request/response JSON, generated MCP server script, tool definitions | While a session with tools is active; removed on `hal_reset()` or session end |
-| `hal.md` in the working directory | Project memory, created with a short header the user may edit or delete | Created only in **interactive** sessions, and announced when created |
+| Another tool's skills folder (`~/.posit/assistant/skills/` by default) | hal's Posit Assistant skill files | Only when the user calls `hal_install_skills()`: to the `dest` they pass, or, with no `dest`, to the default folder after asking (interactive sessions only) |
 
 hal writes nothing to system directories, nothing outside these paths, and
-nothing at package install or load time.
+nothing at package install or load time. (The coding agent the user drives
+through `hal()` can edit files at their request, under `permission_policy`;
+that is the agent acting, not hal writing on its own.)
 
 # 8. Network surface
 

@@ -122,7 +122,6 @@
   session$spawn_log <- list()
   session$data_notice_shown <- FALSE
   session$ipc_dir <- NULL
-  session$memory_injected <- FALSE
   session$usage_log <- list()
   session$model_tiers <- NULL
 

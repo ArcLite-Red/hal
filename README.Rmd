@@ -52,7 +52,6 @@ Bullet features:
   LLM-callable tool
 - **Environment-aware** -- `use_env = TRUE` lets the agent read live R
   objects via `eval_r`
-- **Project memory** -- `hal.md` persists context across sessions
 - **Built-in governance** -- credential scanning, eval denylist,
   permissions
 - **Edit-in-place** -- `hal_do()` replaces itself in your script with

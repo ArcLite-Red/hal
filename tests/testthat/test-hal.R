@@ -56,3 +56,22 @@ test_that("hal_describe_env handles empty environment", {
   desc <- .hal_describe_env(env)
   expect_equal(nchar(desc), 0)
 })
+
+test_that("hal() neither reads nor creates hal.md (project memory was removed)", {
+  dir <- withr::local_tempdir()
+  withr::local_dir(dir)
+  writeLines("SECRET PROJECT MEMORY", "hal.md")
+  sent <- NULL
+  fake_session <- new.env()
+  fake_session$chat <- list(chat = function(p, ...) {
+    sent <<- p
+    stop("stop here")
+  })
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
+  try(suppressWarnings(suppressMessages(hal("hello", use_env = FALSE))), silent = TRUE)
+  expect_false(is.null(sent))
+  expect_no_match(paste(sent, collapse = "\n"), "SECRET PROJECT MEMORY", fixed = TRUE)
+  # Nothing new written, hidden files and subfolders included.
+  expect_identical(list.files(dir, all.files = TRUE, no.. = TRUE, recursive = TRUE),
+                   "hal.md")
+})
