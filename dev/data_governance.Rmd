@@ -118,10 +118,12 @@ logged, written to disk, or used to authenticate anything. The watch-list is
 | Path | Contents | When |
 |---|---|---|
 | `tempdir()` | IPC request/response JSON, generated MCP server script, tool definitions | While a session with tools is active; removed on `hal_reset()` or session end |
-| Another tool's skills folder (`~/.posit/assistant/skills/` by default) | hal's Posit Assistant skill files | Only when the user calls `hal_install_skills()`: it asks first in an interactive session, and needs an explicit `dest` otherwise |
+| Another tool's skills folder (`~/.posit/assistant/skills/` by default) | hal's Posit Assistant skill files | Only when the user calls `hal_install_skills()`: to the `dest` they pass, or, with no `dest`, to the default folder after asking (interactive sessions only) |
 
 hal writes nothing to system directories, nothing outside these paths, and
-nothing at package install or load time.
+nothing at package install or load time. (The coding agent the user drives
+through `hal()` can edit files at their request, under `permission_policy`;
+that is the agent acting, not hal writing on its own.)
 
 # 8. Network surface
 

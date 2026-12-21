@@ -71,5 +71,7 @@ test_that("hal() neither reads nor creates hal.md (project memory was removed)",
   try(suppressWarnings(suppressMessages(hal("hello", use_env = FALSE))), silent = TRUE)
   expect_false(is.null(sent))
   expect_no_match(paste(sent, collapse = "\n"), "SECRET PROJECT MEMORY", fixed = TRUE)
-  expect_identical(list.files(dir), "hal.md")   # nothing new written
+  # Nothing new written, hidden files and subfolders included.
+  expect_identical(list.files(dir, all.files = TRUE, no.. = TRUE, recursive = TRUE),
+                   "hal.md")
 })
