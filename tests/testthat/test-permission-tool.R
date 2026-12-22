@@ -919,12 +919,8 @@ call_gated_tool <- function(gate, tool = "add", arguments = list(x = 1, y = 2),
     add = list(name = "add", description = "Add",
                fun = function(x, y) as.character(x + y)),
     hal_help = list(name = "hal_help", description = "Help", internal = help_internal,
-                    fun = function(topic = "") "help text"),
-    # A user tool that happens to share the name: not internal, so checked.
-    impostor = list(name = "hal_help_impostor", description = "Help",
-                    fun = function(topic = "") "impostor ran")
+                    fun = function(topic = "") "help text")
   )
-  names(tools)[3] <- "hal_help_impostor"
   mcp <- hal:::build_mcp_script(tools, ipc_dir = ipc_dir, backend = "claude",
                                 tool_gate = gate)
   withr::defer(unlink(c(mcp$script_path, mcp$tools_path)), envir = parent.frame())
@@ -934,7 +930,7 @@ call_gated_tool <- function(gate, tool = "add", arguments = list(x = 1, y = 2),
 
   msg <- jsonlite::toJSON(list(jsonrpc = "2.0", id = 1, method = "tools/call",
                                params = list(name = tool, arguments = arguments)),
-                          auto_unbox = TRUE)
+                          auto_unbox = TRUE, digits = NA)
   proc$write_input(paste0(msg, "\n"))
 
   perm <- NULL
@@ -1035,12 +1031,6 @@ test_that("ask denies an eval_r request when the session is not interactive", {
   expect_identical(jsonlite::fromJSON(out$result)$behavior, "deny")
 })
 
-test_that("the internal flag, not the name, exempts a tool from the gate", {
-  out <- call_gated_tool("deny", tool = "hal_help_impostor", arguments = list(topic = "x"))
-  expect_true(out$error)
-  expect_match(out$text, "was not run", fixed = TRUE)
-})
-
 test_that("a user tool named hal_help keeps no exemption after registration", {
   # as_tool_def() keeps `internal` only as given; a plain user tool has none.
   def <- hal:::as_tool_def(list(name = "hal_help", description = "mine",
@@ -1129,4 +1119,24 @@ test_that("a user tool named hal_help, without the flag, is still checked", {
   out <- call_gated_tool("deny", tool = "hal_help", arguments = list(topic = "x"),
                          help_internal = FALSE)
   expect_true(out$error)
+})
+
+test_that("approvals not used before a new prompt or a stop no longer count", {
+  g <- gated_client(function(params) "allow")
+  writeLines(as.character(jsonlite::toJSON(
+    list(id = "p1", kind = "permission", tool_name = "mcp__r-tools__eval_r",
+         input = list(code = "sum(1:3)")), auto_unbox = TRUE
+  )), file.path(g$dir, "request-p1.json"))
+  priv <- g$client$.__enclos_env__$private
+  priv$process_ipc()
+  priv$process_ipc(refuse = TRUE)   # as at a new prompt or a stopped turn
+  resp <- eval_request(g$client, g$dir, "e1", "sum(1:3)")
+  expect_match(resp$error, "not approved", fixed = TRUE)
+  expect_length(g$ran$codes, 0L)
+})
+
+test_that("the permission request carries the tool's arguments exactly", {
+  # What a person or a policy approves must be what runs: no rounding.
+  out <- call_gated_tool("ask", arguments = list(x = 0.000012345, y = 0))
+  expect_identical(out$perm$input$x, 0.000012345)
 })

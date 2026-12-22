@@ -808,6 +808,9 @@ HalClientClaude <- R6::R6Class(
     # With `refuse = TRUE` (after a stopped turn), every request is answered
     # with an error and nothing runs.
     process_ipc = function(refuse = FALSE) {
+      # A new prompt or a stopped turn: approvals not yet used belong to a
+      # turn that is over, so they no longer count (#11).
+      if (refuse) private$approved_evals <- character()
       if (is.null(private$ipc_dir)) return(0L)
       if (!dir.exists(private$ipc_dir)) return(0L)
 
