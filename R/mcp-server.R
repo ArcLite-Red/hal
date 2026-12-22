@@ -14,7 +14,9 @@
 #' @param tools Named list of tool definitions.
 #' @return A list with `script_path`, `tools_path`, and `rscript` (full path).
 #' @noRd
-build_mcp_script <- function(tools, ipc_dir = NULL, backend = "copilot") {
+build_mcp_script <- function(tools, ipc_dir = NULL, backend = "copilot",
+                             tool_gate = "allow") {
+  tool_gate <- match.arg(tool_gate, c("allow", "deny", "ask"))
   tools_path <- tempfile("hal_tools_", fileext = ".rds")
   script_path <- tempfile("hal_mcp_", fileext = ".R")
 
@@ -47,6 +49,7 @@ build_mcp_script <- function(tools, ipc_dir = NULL, backend = "copilot") {
     paste0('tools <- readRDS("', tools_path_safe, '")'),
     paste0('ipc_dir <- "', ipc_dir_safe, '"'),
     paste0('backend <- "', backend, '"'),
+    paste0('tool_gate <- "', tool_gate, '"'),
     '',
     '# IPC: proxy eval_r calls to the parent R session via file exchange.',
     '# Atomic writes (tmp + rename) and read-retries protect against EDR/AV',
@@ -80,7 +83,8 @@ build_mcp_script <- function(tools, ipc_dir = NULL, backend = "copilot") {
     '  req_id <- paste0(prefix, "-", format(Sys.time(), "%H%M%OS3"), "-",',
     '                    sample.int(9999, 1))',
     '  payload$id <- req_id',
-    '  req <- toJSON(payload, auto_unbox = TRUE, null = "null")',
+    '  # digits = NA: what a person or policy approves must match what runs.',
+    '  req <- toJSON(payload, auto_unbox = TRUE, null = "null", digits = NA)',
     '  req_file <- file.path(ipc_dir, paste0("request-", req_id, ".json"))',
     '  if (!ipc_atomic_write(req_file, req)) {',
     '    return(list(result = NULL, error = "IPC request write failed (tempdir locked?)"))',
@@ -160,6 +164,27 @@ build_mcp_script <- function(tools, ipc_dir = NULL, backend = "copilot") {
     '    if (is.null(tool)) {',
     '      send_error(id, -32602, paste0("Unknown tool: ", tool_name))',
     '      return()',
+    '    }',
+    '    # permission_policy for the hal tools (claude, #11). Claude Code runs',
+    '    # them without asking, so ask the parent first, over the permission',
+    '    # path (600 s for a person); the eval wait then covers run time only.',
+    '    # Internal hal tools (internal = TRUE: hal_help, the bridge) are exempt.',
+    '    if (!isTRUE(tool$internal) &&',
+    '        !identical(tool_gate, "allow")) {',
+    '      verdict <- list(behavior = "deny",',
+    '                      message = "permission_policy denied it.")',
+    '      if (identical(tool_gate, "ask")) {',
+    '        resp <- ipc_permission(paste0("mcp__r-tools__", tool_name), arguments)',
+    '        got <- tryCatch(fromJSON(resp$result %||% ""), error = function(e) NULL)',
+    '        if (is.list(got) && identical(got$behavior, "allow")) verdict <- got',
+    '        else if (is.list(got) && !is.null(got$message)) verdict$message <- got$message',
+    '        else if (!is.null(resp$error)) verdict$message <- resp$error',
+    '      }',
+    '      if (!identical(verdict$behavior, "allow")) {',
+    '        send_result(id, list(content = list(list(type = "text",',
+    '          text = paste0(tool_name, " was not run: ", verdict$message))), isError = TRUE))',
+    '        return()',
+    '      }',
     '    }',
     '    # Route eval_r through IPC to the parent R session',
     '    if (identical(tool_name, "eval_r") && nzchar(ipc_dir)) {',
@@ -257,8 +282,10 @@ build_mcp_script <- function(tools, ipc_dir = NULL, backend = "copilot") {
 #' @return A list with `config_path` (the JSON file), `script_path`,
 #'   `tools_path`, and `rscript`.
 #' @noRd
-build_mcp_config <- function(tools, ipc_dir = NULL, backend = "copilot") {
-  mcp <- build_mcp_script(tools, ipc_dir = ipc_dir, backend = backend)
+build_mcp_config <- function(tools, ipc_dir = NULL, backend = "copilot",
+                             tool_gate = "allow") {
+  mcp <- build_mcp_script(tools, ipc_dir = ipc_dir, backend = backend,
+                          tool_gate = tool_gate)
 
   # Build R_LIBS from current .libPaths() -- ensures the CLI-spawned Rscript
 

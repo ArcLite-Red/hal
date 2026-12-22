@@ -66,8 +66,8 @@ The design intent, which the help page does not cover: `eval`, `parse`, `get`,
 contain an adversary. **The denylist's job is to make the model's *first,
 obvious* attempt fail and surface a "blocked by policy" message.** Extending it
 is not the way to restrict `eval_r`; gating calls through the permission
-policy is, on the backends where the policy reaches `eval_r` (see #11 for
-claude).
+policy is; see `permission_policy` in `?hal::hal_configure` for which calls
+it reaches on each backend.
 
 # 4. Default permission posture is open
 

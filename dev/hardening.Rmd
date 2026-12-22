@@ -35,8 +35,9 @@ A **function policy** gives fine-grained, programmable control. It receives
 
 ```r
 hal_configure(permission_policy = function(p) {
-  # Allow inspection, deny anything that writes/destroys via eval_r.
-  if (p$tool_name == "eval_r") {
+  # Allow inspection, deny anything that writes/destroys via eval_r. On claude
+  # hal's tools arrive as mcp__r-tools__<name> (see ?hal::hal_configure).
+  if (isTRUE(p$tool_name %in% c("eval_r", "mcp__r-tools__eval_r"))) {
     code <- p$input$code %||% ""
     if (grepl("unlink|file\\.remove|writeLines|system|download\\.file", code)) {
       return("deny: looks destructive")

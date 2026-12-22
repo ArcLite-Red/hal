@@ -38,6 +38,10 @@ as_tool_def <- function(tool) {
       name = name,
       description = desc,
       fun = fun,
+      # hal's own internal tools (hal_help, permission_prompt) set this, so
+      # the claude MCP server exempts them from the policy check by flag,
+      # not by name (a user tool named "hal_help" is still checked, #11).
+      internal = isTRUE(tool$internal),
       schema = list(
         type = "function",
         "function" = compact(list(

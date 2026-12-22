@@ -1,5 +1,16 @@
 # hal (development version)
 
+* On the claude backend, `permission_policy` now applies to hal's own tools,
+  `eval_r` and tools you register with `hal_register_tool()`, as it already
+  did on copilot. Claude Code runs them without asking, so they used to run
+  under every policy. hal's MCP server now checks before running one:
+  `"auto-allow"` runs it, `"auto-deny"` refuses it, and under `"ask"` or a
+  function policy it asks first (the console prompt shows the code; a
+  function sees the tool as `mcp__r-tools__<name>`). The question has the
+  same 10-minute wait as other permission prompts, so a slow answer is not
+  mistaken for a failed call. `eval_r` code the denylist will refuse is
+  denied without asking (#11).
+
 * On the claude backend, Ctrl+C, `$cancel()`, a prompt timeout or an error
   in a callback now stops the CLI's child processes too, such as a running
   Bash command or the helper that serves `eval_r`, instead of leaving them
