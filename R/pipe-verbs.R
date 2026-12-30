@@ -494,9 +494,11 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
     if (interactive()) "warn" else "abort"
   )
   if (identical(on_fail, "abort")) {
-    cli::cli_abort(msg, class = c("hal_do_error", "hal_error"))
+    # `msg` may carry an error's own text (braces in JSON, say): pass it as
+    # data, never as a cli template.
+    cli::cli_abort("{msg}", class = c("hal_do_error", "hal_error"))
   }
-  cli::cli_warn(msg, class = c("hal_do_warning", "hal_warning"))
+  cli::cli_warn("{msg}", class = c("hal_do_warning", "hal_warning"))
   fail_return
 }
 

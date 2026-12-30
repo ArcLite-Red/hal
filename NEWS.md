@@ -2,8 +2,10 @@
 
 * On the claude backend, `hal()` answered with nothing on newer Claude Code
   CLIs (seen on 2.1.322), which send the answer only in the full assistant
-  message, without streamed text pieces. hal now reads the answer from
-  there, or from the final result, when no pieces arrive.
+  message, without streamed text pieces. hal now takes the text (and any
+  thinking) of each message that was not streamed from the message itself,
+  so the answer, partial answers and `on_text` callbacks work on both CLI
+  versions; the final result's text is the last resort.
 
 * A claude turn that Claude Code ends in error (for example "OAuth session
   expired") now raises that message. Before, it came back as an empty

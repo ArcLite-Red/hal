@@ -314,6 +314,28 @@ scenario_assistant_and_deltas <- function() {
   finish()
 }
 
+scenario_mixed_turn <- function() {
+  # First message streamed (older style), second only as a full message.
+  text_delta("First. ")
+  assistant_message("First. ")
+  assistant_message("Second.")
+  finish()
+}
+
+scenario_assistant_thinking <- function() {
+  # Newer CLI: thinking and text only in the full assistant message.
+  send(list(type = "assistant", session_id = sid,
+            message = list(role = "assistant", content = list(
+              list(type = "thinking", thinking = "Let me think."),
+              list(type = "text", text = "Done thinking.")))))
+  finish()
+}
+
+scenario_error_result_empty <- function() {
+  send(list(type = "result", subtype = "error_during_execution",
+            is_error = TRUE, result = "", session_id = sid))
+}
+
 scenario_error_result <- function() {
   # A turn the CLI ends in error, e.g. an expired login.
   send(list(type = "result", subtype = "success", is_error = TRUE,
@@ -343,6 +365,9 @@ switch(scenario,
   result_only    = scenario_result_only(),
   assistant_and_deltas = scenario_assistant_and_deltas(),
   error_result   = scenario_error_result(),
+  mixed_turn     = scenario_mixed_turn(),
+  assistant_thinking = scenario_assistant_thinking(),
+  error_result_empty = scenario_error_result_empty(),
   # default
   scenario_basic()
 )

@@ -405,6 +405,8 @@ HalClientClaude <- R6::R6Class(
     ipc_eval_fn = NULL,
     ipc_permission_fn = NULL,
     approved_evals = character(),
+    text_streamed = FALSE,
+    thought_streamed = FALSE,
     latest_rate_limit = NULL,
 
     # Set up the permission_prompt bridge when the policy is "ask" or a
@@ -487,6 +489,8 @@ HalClientClaude <- R6::R6Class(
     # the mapping table.
     receive_stream = function(timeout = 60) {
       deadline <- Sys.time() + timeout
+      private$text_streamed <- FALSE    # per message; see dispatch_event()
+      private$thought_streamed <- FALSE
       buffer <- ""
       text_parts <- character()
       thought_parts <- character()
@@ -641,7 +645,9 @@ HalClientClaude <- R6::R6Class(
       # answer with no sign of what went wrong.
       result_ev <- private$result_event(events)
       if (isTRUE(result_ev$is_error)) {
-        detail <- result_ev$result %||% result_ev$subtype %||% "no detail given"
+        detail <- Filter(function(x) is.character(x) && length(x) == 1L && nzchar(x),
+                         list(result_ev$result, result_ev$subtype))
+        detail <- if (length(detail)) detail[[1]] else "no detail given"
         cli::cli_abort(
           c("Claude Code ended the turn with an error.",
             "x" = "{detail}",
@@ -651,11 +657,8 @@ HalClientClaude <- R6::R6Class(
       }
 
       text <- paste0(text_parts, collapse = "")
-      # Newer Claude CLIs (2.1.3xx) send the answer only in the `assistant`
-      # message, without streamed text_delta pieces. Older ones send both,
-      # so the full text is used only when no pieces arrived; then the
-      # result event's text.
-      if (!nzchar(text)) text <- private$assistant_text(events)
+      # Text comes from streamed pieces or, on newer CLIs, from each
+      # assistant message (dispatch_event). Last resort: the result's text.
       if (!nzchar(text)) text <- as.character(result_ev$result %||% "")
 
       resp <- hal_response(
@@ -675,22 +678,6 @@ HalClientClaude <- R6::R6Class(
         if (identical(ev$type, "result")) return(ev)
       }
       NULL
-    },
-
-    # The text blocks of the turn's `assistant` messages, one message per
-    # paragraph.
-    assistant_text = function(events) {
-      parts <- character()
-      for (ev in events) {
-        if (!identical(ev$type, "assistant")) next
-        blocks <- ev$message$content %||% list()
-        txt <- vapply(blocks, function(b) {
-          if (identical(b$type %||% "", "text")) as.character(b$text %||% "") else ""
-        }, character(1))
-        txt <- paste0(txt, collapse = "")
-        if (nzchar(txt)) parts <- c(parts, txt)
-      }
-      paste(parts, collapse = "\n\n")
     },
 
     # Map one Claude stream-json event to hal callbacks.
@@ -713,9 +700,11 @@ HalClientClaude <- R6::R6Class(
         if (identical(ev$type, "content_block_delta")) {
           d <- ev$delta
           if (identical(d$type, "text_delta") && nzchar(d$text %||% "")) {
+            private$text_streamed <- TRUE
             on_text_chunk(d$text)
             if (is.function(private$cb_on_text)) private$cb_on_text(d$text)
           } else if (identical(d$type, "thinking_delta") && nzchar(d$thinking %||% "")) {
+            private$thought_streamed <- TRUE
             on_thought_chunk(d$thinking)
             if (is.function(private$cb_on_thought)) private$cb_on_thought(d$thinking)
           }
@@ -726,9 +715,25 @@ HalClientClaude <- R6::R6Class(
       if (identical(type, "assistant")) {
         msg <- obj$message
         content <- msg$content %||% list()
+        # The full message repeats what was streamed for it. Newer CLIs
+        # (2.1.3xx) stream no text or thinking pieces at all, so a message
+        # whose text or thinking was not streamed delivers it here, through
+        # the same path the pieces take (partial answer, callbacks, thoughts).
+        text_streamed <- isTRUE(private$text_streamed)
+        thought_streamed <- isTRUE(private$thought_streamed)
+        private$text_streamed <- FALSE
+        private$thought_streamed <- FALSE
         for (block in content) {
           btype <- block$type %||% ""
-          if (identical(btype, "tool_use")) {
+          if (identical(btype, "text") && !text_streamed &&
+              nzchar(block$text %||% "")) {
+            on_text_chunk(block$text)
+            if (is.function(private$cb_on_text)) private$cb_on_text(block$text)
+          } else if (identical(btype, "thinking") && !thought_streamed &&
+                     nzchar(block$thinking %||% "")) {
+            on_thought_chunk(block$thinking)
+            if (is.function(private$cb_on_thought)) private$cb_on_thought(block$thinking)
+          } else if (identical(btype, "tool_use")) {
             tc <- hal_tool_call(
               tool_call_id = block$id,
               title = block$name,

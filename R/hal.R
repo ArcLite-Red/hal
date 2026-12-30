@@ -138,8 +138,13 @@ hal <- function(..., model = NULL, use_env = NULL,
     error = function(e) {
       .hal_rethrow_credential_error(e)
       if (!interactive()) {
+        # Claude ending the turn in error (an expired login, a quota) is not
+        # a transport failure: pass it through, so scripts can catch it.
+        if (inherits(e, "hal_claude_error")) stop(e)
+        # The parent carries the detail ("Caused by"), so the header stays
+        # its first line rather than repeating it.
         cli::cli_abort(
-          "hal: request failed: {(.hal_error_text(e))}",
+          "hal: request failed: {e$message}",
           class = c("hal_transport_error", "hal_error"),
           parent = e
         )

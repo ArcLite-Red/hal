@@ -82,6 +82,6 @@ named_list <- function() {
 .hal_error_text <- function(e) {
   msg <- tryCatch(conditionMessage(e), error = function(e2) NULL)
   if (!is.character(msg) || !length(msg)) msg <- as.character(e$message %||% "")
-  msg <- paste(msg, collapse = " ")
+  msg <- cli::ansi_strip(paste(msg, collapse = " "))
   trimws(gsub("[[:space:]]*\n[[:space:]]*", " ", msg))
 }
