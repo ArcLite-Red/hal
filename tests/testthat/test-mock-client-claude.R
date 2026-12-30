@@ -657,3 +657,42 @@ test_that(".hal_error_text() strips colour codes", {
   e <- simpleError("\033[31mred\033[39m text")
   expect_identical(hal:::.hal_error_text(e), "red text")
 })
+
+test_that("a subagent's messages are not part of hal's answer", {
+  client <- mock_claude_client("subagent")
+  withr::defer(client$stop())
+  expect_identical(client$prompt("hi", timeout = 20)$text, "Main answer.")
+})
+
+test_that("a turn ending in error keeps the work done before it, in err$partial", {
+  client <- mock_claude_client("error_after_text")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_identical(err$partial$text, "partial answer")
+})
+
+test_that("an answer only in the result still reaches on_text", {
+  seen <- character()
+  client <- mock_claude_client("result_only", on_text = function(x) seen <<- c(seen, x))
+  withr::defer(client$stop())
+  client$prompt("hi", timeout = 20)
+  expect_identical(seen, "Only in the result.")
+})
+
+test_that("hal_excel() stops on a Claude turn error instead of 'no candidate'", {
+  local_mocked_bindings(HalChat = list(new = function(...) list(
+    chat = function(...) {
+      cli::cli_abort(c("Claude Code ended the turn with an error.",
+                       "x" = "OAuth session expired"),
+                     class = c("hal_claude_error", "hal_error"))
+    },
+    get_client = function() list(stop = function() invisible(NULL))
+  )))
+  expect_error(
+    hal:::.hal_excel_translate_one(
+      list(cached = NA, letter = "C", formula = "=A2*B2", name = "c"),
+      data.frame(), list(), model = NULL, tol = 1e-8, max_retries = 0L),
+    class = "hal_claude_error"
+  )
+})

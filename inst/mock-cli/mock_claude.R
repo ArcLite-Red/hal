@@ -331,6 +331,22 @@ scenario_assistant_thinking <- function() {
   finish()
 }
 
+scenario_subagent <- function() {
+  # A subagent (Claude's Task tool) message, then the main answer.
+  send(list(type = "assistant", session_id = sid, parent_tool_use_id = "task_1",
+            message = list(role = "assistant",
+                           content = list(list(type = "text", text = "subagent notes")))))
+  assistant_message("Main answer.")
+  finish()
+}
+
+scenario_error_after_text <- function() {
+  # Some work is done, then the turn ends in error.
+  text_delta("partial answer")
+  send(list(type = "result", subtype = "error_max_turns", is_error = TRUE,
+            result = "Reached the maximum number of turns", session_id = sid))
+}
+
 scenario_error_result_empty <- function() {
   send(list(type = "result", subtype = "error_during_execution",
             is_error = TRUE, result = "", session_id = sid))
@@ -368,6 +384,8 @@ switch(scenario,
   mixed_turn     = scenario_mixed_turn(),
   assistant_thinking = scenario_assistant_thinking(),
   error_result_empty = scenario_error_result_empty(),
+  subagent       = scenario_subagent(),
+  error_after_text = scenario_error_after_text(),
   # default
   scenario_basic()
 )

@@ -37,8 +37,11 @@ In an interactive session a transport failure prints an alert and
 returns \code{invisible(NULL)}. In non-interactive contexts (scripts, R
 Markdown) it aborts with a classed condition instead, so programmatic
 callers can handle hal failures specifically:
-\code{tryCatch(hal("..."), hal_transport_error = function(e) ...)}. All hal
-conditions inherit from \code{hal_error} / \code{hal_warning}; \code{hal_do()} signals
+\code{tryCatch(hal("..."), hal_transport_error = function(e) ...)}. On the
+claude backend, a turn that Claude Code itself ends in error (an expired
+login, a quota, a bad model) raises \code{hal_claude_error} instead, with
+Claude's message; any answer produced before the error is in \code{e$partial}.
+All hal conditions inherit from \code{hal_error} / \code{hal_warning}; \code{hal_do()} signals
 \code{hal_do_error} / \code{hal_do_warning}, and \code{hal_ask()} signals
 \code{hal_ask_warning}.
 }

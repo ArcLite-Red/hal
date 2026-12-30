@@ -648,18 +648,24 @@ HalClientClaude <- R6::R6Class(
         detail <- Filter(function(x) is.character(x) && length(x) == 1L && nzchar(x),
                          list(result_ev$result, result_ev$subtype))
         detail <- if (length(detail)) detail[[1]] else "no detail given"
+        # The work done before the error stays reachable: err$partial.
         cli::cli_abort(
           c("Claude Code ended the turn with an error.",
             "x" = "{detail}",
             "i" = "Check the Claude Code CLI on its own: {.code claude -p \"hello\"}."),
-          class = c("hal_claude_error", "hal_error")
+          class = c("hal_claude_error", "hal_error"),
+          partial = build_partial(stop_reason %||% "error")
         )
       }
 
       text <- paste0(text_parts, collapse = "")
       # Text comes from streamed pieces or, on newer CLIs, from each
       # assistant message (dispatch_event). Last resort: the result's text.
-      if (!nzchar(text)) text <- as.character(result_ev$result %||% "")
+      if (!nzchar(text)) {
+        text <- as.character(result_ev$result %||% "")
+        # Streaming consumers get it too, once.
+        if (nzchar(text) && is.function(private$cb_on_text)) private$cb_on_text(text)
+      }
 
       resp <- hal_response(
         text = text,
@@ -719,6 +725,20 @@ HalClientClaude <- R6::R6Class(
         # (2.1.3xx) stream no text or thinking pieces at all, so a message
         # whose text or thinking was not streamed delivers it here, through
         # the same path the pieces take (partial answer, callbacks, thoughts).
+        # A subagent's messages (Claude's Task tool) carry parent_tool_use_id:
+        # their text is not hal's answer, and they must not reset the flags.
+        if (!is.null(obj$parent_tool_use_id)) {
+          for (block in content) {
+            if (identical(block$type %||% "", "tool_use")) {
+              tc <- hal_tool_call(tool_call_id = block$id, title = block$name,
+                                  kind = "other", status = "pending",
+                                  input = block$input)
+              on_tool_call(tc)
+              if (is.function(private$cb_on_tool_call)) private$cb_on_tool_call(tc)
+            }
+          }
+          return(invisible())
+        }
         text_streamed <- isTRUE(private$text_streamed)
         thought_streamed <- isTRUE(private$thought_streamed)
         private$text_streamed <- FALSE
