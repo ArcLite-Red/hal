@@ -139,12 +139,12 @@ hal <- function(..., model = NULL, use_env = NULL,
       .hal_rethrow_credential_error(e)
       if (!interactive()) {
         cli::cli_abort(
-          "hal: request failed: {e$message}",
+          "hal: request failed: {(.hal_error_text(e))}",
           class = c("hal_transport_error", "hal_error"),
           parent = e
         )
       }
-      cli::cli_alert_danger("Error: {e$message}")
+      cli::cli_alert_danger("Error: {(.hal_error_text(e))}")
       NULL
     }
   )

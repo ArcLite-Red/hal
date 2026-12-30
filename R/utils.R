@@ -71,3 +71,17 @@ named_list <- function() {
   }
   NULL
 }
+
+#' The full text of an error, on one line, for display
+#'
+#' `e$message` is only an error's first line: for a cli/rlang error the
+#' detail lines (what went wrong, what to do) are lost, as with Claude's
+#' "OAuth session expired" or a Copilot ACP error's code and reason.
+#' @keywords internal
+#' @noRd
+.hal_error_text <- function(e) {
+  msg <- tryCatch(conditionMessage(e), error = function(e2) NULL)
+  if (!is.character(msg) || !length(msg)) msg <- as.character(e$message %||% "")
+  msg <- paste(msg, collapse = " ")
+  trimws(gsub("[[:space:]]*\n[[:space:]]*", " ", msg))
+}

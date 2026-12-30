@@ -284,6 +284,43 @@ scenario_slow <- function() {
   finish()
 }
 
+# The full assistant message, as the CLI sends it after (or, on newer CLIs,
+# instead of) the streamed pieces.
+assistant_message <- function(text) {
+  send(list(type = "assistant", session_id = sid,
+            message = list(role = "assistant",
+                           content = list(list(type = "text", text = text)))))
+}
+
+scenario_assistant_only <- function() {
+  # Claude CLI 2.1.3xx: no text_delta pieces, only the assistant message.
+  assistant_message("Hello from the new CLI.")
+  send(list(type = "result", subtype = "success", is_error = FALSE,
+            stop_reason = "stop_sequence", session_id = sid))
+}
+
+scenario_result_only <- function() {
+  # Neither pieces nor an assistant message: only the result carries text.
+  send(list(type = "result", subtype = "success", is_error = FALSE,
+            stop_reason = "end_turn", result = "Only in the result.",
+            session_id = sid))
+}
+
+scenario_assistant_and_deltas <- function() {
+  # Older CLIs send both: the text must not come out twice.
+  text_delta("Hello ")
+  text_delta("twice?")
+  assistant_message("Hello twice?")
+  finish()
+}
+
+scenario_error_result <- function() {
+  # A turn the CLI ends in error, e.g. an expired login.
+  send(list(type = "result", subtype = "success", is_error = TRUE,
+            result = "Failed to authenticate: OAuth session expired and could not be refreshed",
+            session_id = sid))
+}
+
 # -- Dispatch -----------------------------------------------------------------
 
 # The real CLI announces the session before anything else; mirror that for
@@ -302,6 +339,10 @@ switch(scenario,
   die_after_init = scenario_die_after_init(),
   quiet_gap      = scenario_quiet_gap(),
   slow           = scenario_slow(),
+  assistant_only = scenario_assistant_only(),
+  result_only    = scenario_result_only(),
+  assistant_and_deltas = scenario_assistant_and_deltas(),
+  error_result   = scenario_error_result(),
   # default
   scenario_basic()
 )

@@ -636,8 +636,30 @@ HalClientClaude <- R6::R6Class(
         ))
       }
 
+      # A turn Claude ended in error (an expired login, a quota, a bad model)
+      # says so in its result event: raise that, rather than return an empty
+      # answer with no sign of what went wrong.
+      result_ev <- private$result_event(events)
+      if (isTRUE(result_ev$is_error)) {
+        detail <- result_ev$result %||% result_ev$subtype %||% "no detail given"
+        cli::cli_abort(
+          c("Claude Code ended the turn with an error.",
+            "x" = "{detail}",
+            "i" = "Check the Claude Code CLI on its own: {.code claude -p \"hello\"}."),
+          class = c("hal_claude_error", "hal_error")
+        )
+      }
+
+      text <- paste0(text_parts, collapse = "")
+      # Newer Claude CLIs (2.1.3xx) send the answer only in the `assistant`
+      # message, without streamed text_delta pieces. Older ones send both,
+      # so the full text is used only when no pieces arrived; then the
+      # result event's text.
+      if (!nzchar(text)) text <- private$assistant_text(events)
+      if (!nzchar(text)) text <- as.character(result_ev$result %||% "")
+
       resp <- hal_response(
-        text = paste0(text_parts, collapse = ""),
+        text = text,
         stop_reason = stop_reason,
         tool_calls = tool_calls,
         thoughts = thought_parts,
@@ -645,6 +667,30 @@ HalClientClaude <- R6::R6Class(
       )
       private$partial_response <- NULL
       resp
+    },
+
+    # The turn's `result` event, or NULL.
+    result_event = function(events) {
+      for (ev in rev(events)) {
+        if (identical(ev$type, "result")) return(ev)
+      }
+      NULL
+    },
+
+    # The text blocks of the turn's `assistant` messages, one message per
+    # paragraph.
+    assistant_text = function(events) {
+      parts <- character()
+      for (ev in events) {
+        if (!identical(ev$type, "assistant")) next
+        blocks <- ev$message$content %||% list()
+        txt <- vapply(blocks, function(b) {
+          if (identical(b$type %||% "", "text")) as.character(b$text %||% "") else ""
+        }, character(1))
+        txt <- paste0(txt, collapse = "")
+        if (nzchar(txt)) parts <- c(parts, txt)
+      }
+      paste(parts, collapse = "\n\n")
     },
 
     # Map one Claude stream-json event to hal callbacks.

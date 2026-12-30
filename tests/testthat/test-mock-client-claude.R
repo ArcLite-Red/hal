@@ -550,3 +550,51 @@ test_that("a failing kill_tree() does not stop the refusal or raise an error", {
   expect_match(resp$error, "stopped")
   expect_true(priv$cancelled)
 })
+
+# =============================================================================
+# Newer Claude CLIs and failed turns (seen on Claude Code 2.1.322)
+# =============================================================================
+
+test_that("the answer is read from the assistant message when no pieces stream", {
+  # Claude Code 2.1.322 sends no text_delta events; hal showed nothing.
+  client <- mock_claude_client("assistant_only")
+  withr::defer(client$stop())
+  res <- client$prompt("hi", timeout = 20)
+  expect_identical(res$text, "Hello from the new CLI.")
+})
+
+test_that("an older CLI's pieces and full message do not double the text", {
+  client <- mock_claude_client("assistant_and_deltas")
+  withr::defer(client$stop())
+  res <- client$prompt("hi", timeout = 20)
+  expect_identical(res$text, "Hello twice?")
+})
+
+test_that("a turn Claude ends in error raises its message instead of returning nothing", {
+  # An expired login came back as an empty answer with no hint.
+  client <- mock_claude_client("error_result")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_match(conditionMessage(err), "OAuth session expired", fixed = TRUE)
+})
+
+test_that("hal() shows an error's detail lines, not only its first line", {
+  fake_session <- new.env()
+  fake_session$chat <- list(chat = function(...) {
+    cli::cli_abort(c("Claude Code ended the turn with an error.",
+                     "x" = "Failed to authenticate: OAuth session expired"))
+  })
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
+  # Non-interactive (scripts, tests): the raised error carries the detail.
+  err <- expect_error(hal("hello", use_env = FALSE), class = "hal_transport_error")
+  expect_match(conditionMessage(err), "OAuth session expired", fixed = TRUE)
+  # The error's own line (what hal() prints at the console) has it too.
+  expect_match(err$message, "OAuth session expired", fixed = TRUE)
+})
+
+test_that("the answer falls back to the result event's text", {
+  client <- mock_claude_client("result_only")
+  withr::defer(client$stop())
+  expect_identical(client$prompt("hi", timeout = 20)$text, "Only in the result.")
+})
