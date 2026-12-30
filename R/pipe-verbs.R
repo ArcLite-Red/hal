@@ -136,7 +136,7 @@ hal_ask <- function(.data, ...) {
     client$swap_session(),
     error = function(e) {
       cli::cli_warn(
-        "hal_ask: failed to create disposable session: {e$message}",
+        "hal_ask: failed to create disposable session: {(.hal_error_text(e))}",
         class = c("hal_ask_warning", "hal_warning")
       )
       swap_failed <<- TRUE
@@ -157,7 +157,7 @@ hal_ask <- function(.data, ...) {
     error = function(e) {
       .hal_rethrow_credential_error(e)
       cli::cli_warn(
-        "hal_ask: LLM request failed: {e$message}",
+        "hal_ask: LLM request failed: {(.hal_error_text(e))}",
         class = c("hal_ask_warning", "hal_warning")
       )
       NULL
@@ -332,7 +332,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
       quiet = TRUE
     ),
     error = function(e) {
-      cli::cli_alert_danger("hal_do: failed to create worker: {e$message}")
+      cli::cli_alert_danger("hal_do: failed to create worker: {(.hal_error_text(e))}")
       NULL
     }
   )
@@ -348,7 +348,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
     chat$chat(prompt, timeout = 120),
     error = function(e) {
       .hal_rethrow_credential_error(e)
-      err_msg <<- e$message
+      err_msg <<- .hal_error_text(e)
       NULL
     }
   )
@@ -494,9 +494,11 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
     if (interactive()) "warn" else "abort"
   )
   if (identical(on_fail, "abort")) {
-    cli::cli_abort(msg, class = c("hal_do_error", "hal_error"))
+    # `msg` may carry an error's own text (braces in JSON, say): pass it as
+    # data, never as a cli template.
+    cli::cli_abort("{msg}", class = c("hal_do_error", "hal_error"))
   }
-  cli::cli_warn(msg, class = c("hal_do_warning", "hal_warning"))
+  cli::cli_warn("{msg}", class = c("hal_do_warning", "hal_warning"))
   fail_return
 }
 
@@ -518,7 +520,7 @@ hal_do <- function(.data, ..., .model = NULL, .retries = NULL, .verify = NULL) {
     chat$chat(prompt, timeout = 120),
     error = function(e) {
       .hal_rethrow_credential_error(e)
-      cli::cli_warn("hal_do: retry request failed: {e$message}")
+      cli::cli_warn("hal_do: retry request failed: {(.hal_error_text(e))}")
       NULL
     }
   )

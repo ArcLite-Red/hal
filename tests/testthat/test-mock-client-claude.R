@@ -550,3 +550,149 @@ test_that("a failing kill_tree() does not stop the refusal or raise an error", {
   expect_match(resp$error, "stopped")
   expect_true(priv$cancelled)
 })
+
+# =============================================================================
+# Newer Claude CLIs and failed turns (seen on Claude Code 2.1.322)
+# =============================================================================
+
+test_that("the answer is read from the assistant message when no pieces stream", {
+  # Claude Code 2.1.322 sends no text_delta events; hal showed nothing.
+  client <- mock_claude_client("assistant_only")
+  withr::defer(client$stop())
+  res <- client$prompt("hi", timeout = 20)
+  expect_identical(res$text, "Hello from the new CLI.")
+})
+
+test_that("an older CLI's pieces and full message do not double the text", {
+  client <- mock_claude_client("assistant_and_deltas")
+  withr::defer(client$stop())
+  res <- client$prompt("hi", timeout = 20)
+  expect_identical(res$text, "Hello twice?")
+})
+
+test_that("a turn Claude ends in error raises its message instead of returning nothing", {
+  # An expired login came back as an empty answer with no hint.
+  client <- mock_claude_client("error_result")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_match(conditionMessage(err), "OAuth session expired", fixed = TRUE)
+})
+
+test_that("in scripts, hal() passes a Claude turn error through as itself", {
+  # Not wrapped as a transport error: a script can tell an expired login
+  # from a dead CLI.
+  fake_session <- new.env()
+  fake_session$chat <- list(chat = function(...) {
+    cli::cli_abort(c("Claude Code ended the turn with an error.",
+                     "x" = "Failed to authenticate: OAuth session expired"),
+                   class = c("hal_claude_error", "hal_error"))
+  })
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
+  err <- expect_error(hal("hello", use_env = FALSE), class = "hal_claude_error")
+  expect_false(inherits(err, "hal_transport_error"))
+  expect_match(conditionMessage(err), "OAuth session expired", fixed = TRUE)
+})
+
+test_that("other errors keep a short header, with the detail once, as the cause", {
+  fake_session <- new.env()
+  fake_session$chat <- list(chat = function(...) {
+    cli::cli_abort(c("Copilot ACP error", "x" = "[-32602] Unknown model"))
+  })
+  local_mocked_bindings(.hal_ensure_session = function(...) fake_session)
+  err <- expect_error(hal("hello", use_env = FALSE), class = "hal_transport_error")
+  expect_identical(err$message, "hal: request failed: Copilot ACP error")
+  msg <- conditionMessage(err)
+  expect_identical(lengths(regmatches(msg, gregexpr("Unknown model", msg, fixed = TRUE))), 1L)
+})
+
+test_that("the answer falls back to the result event's text", {
+  client <- mock_claude_client("result_only")
+  withr::defer(client$stop())
+  expect_identical(client$prompt("hi", timeout = 20)$text, "Only in the result.")
+})
+
+test_that("on the newer CLI, on_text still fires with the answer", {
+  seen <- character()
+  client <- mock_claude_client("assistant_only", on_text = function(x) seen <<- c(seen, x))
+  withr::defer(client$stop())
+  client$prompt("hi", timeout = 20)
+  expect_identical(paste(seen, collapse = ""), "Hello from the new CLI.")
+})
+
+test_that("a turn mixing streamed and unstreamed messages keeps all the text", {
+  client <- mock_claude_client("mixed_turn")
+  withr::defer(client$stop())
+  expect_identical(client$prompt("hi", timeout = 20)$text, "First. Second.")
+})
+
+test_that("thinking sent only in the full message is kept as a thought", {
+  client <- mock_claude_client("assistant_thinking")
+  withr::defer(client$stop())
+  res <- client$prompt("hi", timeout = 20)
+  expect_identical(res$text, "Done thinking.")
+  expect_identical(paste(res$thoughts, collapse = ""), "Let me think.")
+})
+
+test_that("an error result with empty text names its subtype", {
+  client <- mock_claude_client("error_result_empty")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_match(conditionMessage(err), "error_during_execution", fixed = TRUE)
+})
+
+test_that("hal_do() reports an error text with braces instead of crashing cli", {
+  withr::local_options(hal.do_on_fail = "abort", hal.edit_in_place = FALSE)
+  local_mocked_bindings(HalChat = list(new = function(...) list(
+    chat = function(...) stop('API Error: 401 {"type":"error"}'),
+    get_client = function() list(stop = function() invisible(NULL))
+  )))
+  err <- expect_error(suppressMessages(hal_do(mtcars, "keep rows")),
+                      class = "hal_do_error")
+  expect_match(conditionMessage(err), '{"type":"error"}', fixed = TRUE)
+})
+
+test_that(".hal_error_text() strips colour codes", {
+  e <- simpleError("\033[31mred\033[39m text")
+  expect_identical(hal:::.hal_error_text(e), "red text")
+})
+
+test_that("a subagent's messages are not part of hal's answer", {
+  client <- mock_claude_client("subagent")
+  withr::defer(client$stop())
+  expect_identical(client$prompt("hi", timeout = 20)$text, "Main answer.")
+})
+
+test_that("a turn ending in error keeps the work done before it, in err$partial", {
+  client <- mock_claude_client("error_after_text")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_identical(err$partial$text, "partial answer")
+})
+
+test_that("an answer only in the result still reaches on_text", {
+  seen <- character()
+  client <- mock_claude_client("result_only", on_text = function(x) seen <<- c(seen, x))
+  withr::defer(client$stop())
+  client$prompt("hi", timeout = 20)
+  expect_identical(seen, "Only in the result.")
+})
+
+test_that("hal_excel() stops on a Claude turn error instead of 'no candidate'", {
+  local_mocked_bindings(HalChat = list(new = function(...) list(
+    chat = function(...) {
+      cli::cli_abort(c("Claude Code ended the turn with an error.",
+                       "x" = "OAuth session expired"),
+                     class = c("hal_claude_error", "hal_error"))
+    },
+    get_client = function() list(stop = function() invisible(NULL))
+  )))
+  expect_error(
+    hal:::.hal_excel_translate_one(
+      list(cached = NA, letter = "C", formula = "=A2*B2", name = "c"),
+      data.frame(), list(), model = NULL, tol = 1e-8, max_retries = 0L),
+    class = "hal_claude_error"
+  )
+})

@@ -30,8 +30,11 @@
 #' returns `invisible(NULL)`. In non-interactive contexts (scripts, R
 #' Markdown) it aborts with a classed condition instead, so programmatic
 #' callers can handle hal failures specifically:
-#' `tryCatch(hal("..."), hal_transport_error = function(e) ...)`. All hal
-#' conditions inherit from `hal_error` / `hal_warning`; `hal_do()` signals
+#' `tryCatch(hal("..."), hal_transport_error = function(e) ...)`. On the
+#' claude backend, a turn that Claude Code itself ends in error (an expired
+#' login, a quota, a bad model) raises `hal_claude_error` instead, with
+#' Claude's message; any answer produced before the error is in `e$partial`.
+#' All hal conditions inherit from `hal_error` / `hal_warning`; `hal_do()` signals
 #' `hal_do_error` / `hal_do_warning`, and `hal_ask()` signals
 #' `hal_ask_warning`.
 #'
@@ -138,13 +141,18 @@ hal <- function(..., model = NULL, use_env = NULL,
     error = function(e) {
       .hal_rethrow_credential_error(e)
       if (!interactive()) {
+        # Claude ending the turn in error (an expired login, a quota) is not
+        # a transport failure: pass it through, so scripts can catch it.
+        if (inherits(e, "hal_claude_error")) stop(e)
+        # The parent carries the detail ("Caused by"), so the header stays
+        # its first line rather than repeating it.
         cli::cli_abort(
           "hal: request failed: {e$message}",
           class = c("hal_transport_error", "hal_error"),
           parent = e
         )
       }
-      cli::cli_alert_danger("Error: {e$message}")
+      cli::cli_alert_danger("Error: {(.hal_error_text(e))}")
       NULL
     }
   )

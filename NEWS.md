@@ -1,5 +1,20 @@
 # hal (development version)
 
+* On the claude backend, `hal()` answered with nothing on newer Claude Code
+  CLIs (seen on 2.1.322), which send the answer only in the full assistant
+  message, without streamed text pieces. hal now takes the text (and any
+  thinking) of each message that was not streamed from the message itself,
+  so the answer, partial answers and `on_text` callbacks work on both CLI
+  versions; the final result's text is the last resort.
+
+* A claude turn that Claude Code ends in error (for example "OAuth session
+  expired") now raises that message. Before, it came back as an empty
+  answer with no sign of what went wrong.
+
+* `hal()`, `hal_ask()` and `hal_do()` now show an error's full message,
+  including its detail lines, instead of only its first line. A copilot
+  "Copilot ACP error", for example, now says what the CLI reported.
+
 * On the claude backend, `permission_policy` now applies to hal's own tools,
   `eval_r` and tools you register with `hal_register_tool()`, as it already
   did on copilot. Claude Code runs them without asking, so they used to run

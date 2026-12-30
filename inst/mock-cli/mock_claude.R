@@ -284,6 +284,81 @@ scenario_slow <- function() {
   finish()
 }
 
+# The full assistant message, as the CLI sends it after (or, on newer CLIs,
+# instead of) the streamed pieces.
+assistant_message <- function(text) {
+  send(list(type = "assistant", session_id = sid,
+            message = list(role = "assistant",
+                           content = list(list(type = "text", text = text)))))
+}
+
+scenario_assistant_only <- function() {
+  # Claude CLI 2.1.3xx: no text_delta pieces, only the assistant message.
+  assistant_message("Hello from the new CLI.")
+  send(list(type = "result", subtype = "success", is_error = FALSE,
+            stop_reason = "stop_sequence", session_id = sid))
+}
+
+scenario_result_only <- function() {
+  # Neither pieces nor an assistant message: only the result carries text.
+  send(list(type = "result", subtype = "success", is_error = FALSE,
+            stop_reason = "end_turn", result = "Only in the result.",
+            session_id = sid))
+}
+
+scenario_assistant_and_deltas <- function() {
+  # Older CLIs send both: the text must not come out twice.
+  text_delta("Hello ")
+  text_delta("twice?")
+  assistant_message("Hello twice?")
+  finish()
+}
+
+scenario_mixed_turn <- function() {
+  # First message streamed (older style), second only as a full message.
+  text_delta("First. ")
+  assistant_message("First. ")
+  assistant_message("Second.")
+  finish()
+}
+
+scenario_assistant_thinking <- function() {
+  # Newer CLI: thinking and text only in the full assistant message.
+  send(list(type = "assistant", session_id = sid,
+            message = list(role = "assistant", content = list(
+              list(type = "thinking", thinking = "Let me think."),
+              list(type = "text", text = "Done thinking.")))))
+  finish()
+}
+
+scenario_subagent <- function() {
+  # A subagent (Claude's Task tool) message, then the main answer.
+  send(list(type = "assistant", session_id = sid, parent_tool_use_id = "task_1",
+            message = list(role = "assistant",
+                           content = list(list(type = "text", text = "subagent notes")))))
+  assistant_message("Main answer.")
+  finish()
+}
+
+scenario_error_after_text <- function() {
+  # Some work is done, then the turn ends in error.
+  text_delta("partial answer")
+  send(list(type = "result", subtype = "error_max_turns", is_error = TRUE,
+            result = "Reached the maximum number of turns", session_id = sid))
+}
+
+scenario_error_result_empty <- function() {
+  send(list(type = "result", subtype = "error_during_execution",
+            is_error = TRUE, result = "", session_id = sid))
+}
+
+scenario_error_result <- function() {
+  # A turn the CLI ends in error, e.g. an expired login.
+  send(list(type = "result", subtype = "success", is_error = TRUE,
+            result = "Failed to authenticate: OAuth session expired and could not be refreshed",
+            session_id = sid))
+}
+
 # -- Dispatch -----------------------------------------------------------------
 
 # The real CLI announces the session before anything else; mirror that for
@@ -302,6 +377,15 @@ switch(scenario,
   die_after_init = scenario_die_after_init(),
   quiet_gap      = scenario_quiet_gap(),
   slow           = scenario_slow(),
+  assistant_only = scenario_assistant_only(),
+  result_only    = scenario_result_only(),
+  assistant_and_deltas = scenario_assistant_and_deltas(),
+  error_result   = scenario_error_result(),
+  mixed_turn     = scenario_mixed_turn(),
+  assistant_thinking = scenario_assistant_thinking(),
+  error_result_empty = scenario_error_result_empty(),
+  subagent       = scenario_subagent(),
+  error_after_text = scenario_error_after_text(),
   # default
   scenario_basic()
 )

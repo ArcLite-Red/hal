@@ -229,6 +229,9 @@ hal_excel <- function(path, sheet = 1, model = NULL,
     chat$chat(.hal_scan_prompt(.hal_excel_user_prompt(spec, data)), timeout = 120),
     error = function(e) {
       .hal_rethrow_credential_error(e)
+      # Claude ending the turn in error (an expired login, a quota) would fail
+      # every column the same way: say so once instead of "no candidate".
+      if (inherits(e, "hal_claude_error")) stop(e)
       NULL
     }
   )
