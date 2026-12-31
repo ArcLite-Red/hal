@@ -104,16 +104,14 @@ claude               # run once interactively to complete OAuth
 ```r
 hal_configure(backend = "claude")
 hal_available()                       # TRUE when `claude` is on PATH
-hal("hello")                          # Haiku 4.5 by default
+hal("hello")                          # the `sonnet` alias by default
 ```
 
-### Per-entry-point model defaults
+### Choosing the model
 
-The Claude backend defaults to the `sonnet` alias, which Claude Code resolves
-to the latest Sonnet. Claude Code names models with these aliases (`sonnet`,
-`opus`, `haiku`) or Anthropic's full ids, not Copilot's names, so set a
-claude default with `HAL_MODEL_CLAUDE` in `.Renviron` (see "Defaults from
-.Renviron" in `?hal_configure`), or for one session:
+Claude Code and Copilot name models differently; see "Defaults from
+.Renviron" in `?hal_configure` for setting a model per backend. For one
+session:
 
 ```r
 hal("deep reasoning", model = "opus", reset = TRUE)  # a new session on opus

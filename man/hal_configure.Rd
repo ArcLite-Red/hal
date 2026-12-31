@@ -164,9 +164,11 @@ Set the model per backend, as above: the two CLIs name models
 differently. Copilot uses GitHub's catalog ids (see \code{\link[=hal_models]{hal_models()}} on
 copilot, such as \code{claude-sonnet-5}); Claude Code uses the aliases
 \code{sonnet}, \code{opus} and \code{haiku} (each the latest of its tier) or Anthropic's
-full ids. A Copilot id sent to Claude Code fails with "model does not
-exist". \code{default_model} (and \code{hal.default_model}) applies to every
-backend, so it suits a name both accept, or a session on one backend.
+full ids. A Copilot id sent to Claude Code fails with an error that the
+model does not exist or is not available. \code{default_model} (and
+\code{hal.default_model}) applies to every backend and outranks the variables
+above, so it suits a session on one backend; unset it
+(\code{options(hal.default_model = NULL)}) to let them apply.
 
 An R option wins over the environment variable: \code{backend} and
 \code{default_model} here (or \code{options(hal.backend = ...)} and

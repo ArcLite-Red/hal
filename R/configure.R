@@ -119,9 +119,11 @@
 #' differently. Copilot uses GitHub's catalog ids (see [hal_models()] on
 #' copilot, such as `claude-sonnet-5`); Claude Code uses the aliases
 #' `sonnet`, `opus` and `haiku` (each the latest of its tier) or Anthropic's
-#' full ids. A Copilot id sent to Claude Code fails with "model does not
-#' exist". `default_model` (and `hal.default_model`) applies to every
-#' backend, so it suits a name both accept, or a session on one backend.
+#' full ids. A Copilot id sent to Claude Code fails with an error that the
+#' model does not exist or is not available. `default_model` (and
+#' `hal.default_model`) applies to every backend and outranks the variables
+#' above, so it suits a session on one backend; unset it
+#' (`options(hal.default_model = NULL)`) to let them apply.
 #'
 #' An R option wins over the environment variable: `backend` and
 #' `default_model` here (or `options(hal.backend = ...)` and
@@ -230,13 +232,6 @@ hal_configure <- function(
     }
     options(hal.default_model = default_model)
     changes$model <- paste("Set to", default_model)
-    if (!isTRUE(quiet)) {
-      cli::cli_alert_info(paste0(
-        "{.arg default_model} applies to every backend, but Copilot and Claude Code ",
-        "name models differently. For a default per backend, set ",
-        "{.envvar HAL_MODEL_COPILOT} and {.envvar HAL_MODEL_CLAUDE} in {.file .Renviron}."
-      ))
-    }
   }
 
   # System prompt / persona
@@ -369,6 +364,13 @@ hal_configure <- function(
     cli::cli_alert_success("hal configuration updated.")
     for (nm in names(changes)) {
       cli::cli_bullets(setNames(paste0(tools::toTitleCase(nm), ": ", changes[[nm]]), "*"))
+    }
+    if (!is.null(default_model)) {
+      cli::cli_alert_info(paste0(
+        "{.arg default_model} applies to every backend, but Copilot and Claude Code ",
+        "name models differently. For a default per backend, set ",
+        "{.envvar HAL_MODEL_COPILOT} and {.envvar HAL_MODEL_CLAUDE} in {.file .Renviron}."
+      ))
     }
   }
 

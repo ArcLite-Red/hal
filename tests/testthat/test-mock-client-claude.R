@@ -712,3 +712,20 @@ test_that("other Claude errors carry no model hint", {
                       class = "hal_claude_error")
   expect_no_match(conditionMessage(err), "HAL_MODEL_CLAUDE", fixed = TRUE)
 })
+
+test_that("a model error on an alias carries no naming hint", {
+  client <- mock_claude_client("error_model", model = "opus")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_no_match(conditionMessage(err), "not Copilot's names", fixed = TRUE)
+})
+
+test_that("the model error hint names the option when the model came from it", {
+  withr::local_options(hal.default_model = "mock-claude-haiku")
+  client <- mock_claude_client("error_model")
+  withr::defer(client$stop())
+  err <- expect_error(suppressMessages(client$prompt("hi", timeout = 20)),
+                      class = "hal_claude_error")
+  expect_match(conditionMessage(err), "options(hal.default_model = NULL)", fixed = TRUE)
+})

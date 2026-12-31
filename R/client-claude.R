@@ -651,13 +651,17 @@ HalClientClaude <- R6::R6Class(
         # A model Claude Code does not know is usually a name meant for
         # Copilot (they name models differently), often from the shared
         # hal.default_model: say how to set one for claude alone.
-        hint <- if (grepl("model", detail, ignore.case = TRUE)) {
+        # An alias is a name Claude Code knows, so its error is something
+        # else (no access on the plan, say): no naming hint then.
+        model <- private$model_id
+        hint <- if (grepl("model", detail, ignore.case = TRUE) &&
+                    is.character(model) && length(model) == 1L && nzchar(model) &&
+                    !model %in% c("sonnet", "opus", "haiku")) {
+          fix <- .hal_model_fix_hint("claude", model)
           c("i" = paste0(
             "Claude Code knows models as {.val sonnet}, {.val opus} or ",
-            "{.val haiku} (or Anthropic's full ids), not Copilot's names. ",
-            "Set {.envvar HAL_MODEL_CLAUDE}={.val sonnet} in {.file .Renviron}; ",
-            "{.code hal_status()} shows where the current model ({.val {private$model_id}}) is set."
-          ))
+            "{.val haiku} (or Anthropic's full ids), not Copilot's names."),
+            "i" = "{fix}")
         }
         # The work done before the error stays reachable: err$partial.
         cli::cli_abort(

@@ -94,6 +94,35 @@
   .hal_model_env(backend)
 }
 
+#' How to change a model that `backend` rejected, naming where it was set
+#'
+#' Plain text (no cli markup), for the "not available" and "model error"
+#' messages. The option outranks the environment variables, so when the
+#' model came from it, the fix is to unset it.
+#' @keywords internal
+#' @noRd
+.hal_model_fix_hint <- function(backend, model) {
+  var <- paste0("HAL_MODEL_", toupper(backend))
+  setting <- tryCatch(.hal_model_setting(backend), error = function(e) NULL)
+  if (is.null(setting) || !identical(setting$value, model)) {
+    return(sprintf(
+      "`%s` was passed as the model for this call or session: pass another, or set a default with %s in .Renviron.",
+      model, var))
+  }
+  src <- setting$source
+  if (identical(src, "hal.default_model option")) {
+    return(sprintf(
+      "`%s` comes from the hal.default_model option, which applies to every backend: unset it (options(hal.default_model = NULL)) and set %s in .Renviron instead.",
+      model, var))
+  }
+  if (grepl("environment variable$", src)) {
+    return(sprintf("`%s` comes from the %s: change it in .Renviron, then restart R.",
+                   model, sub(" environment variable$", "", src)))
+  }
+  sprintf("`%s` is hal's built-in default for %s: set %s in .Renviron to use another.",
+          model, backend, var)
+}
+
 #' The model set for `backend` by environment variable, or NULL
 #' @keywords internal
 #' @noRd
