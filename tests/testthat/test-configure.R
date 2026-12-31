@@ -103,3 +103,9 @@ test_that("hal_config includes permission_policy and session_quiet", {
   expect_true("permission_policy" %in% names(cfg))
   expect_true("session_quiet" %in% names(cfg))
 })
+
+test_that("hal_configure(default_model) notes that it applies to every backend", {
+  withr::local_options(hal.default_model = NULL)
+  expect_message(hal_configure(default_model = "sonnet"), "HAL_MODEL_CLAUDE")
+  expect_no_message(hal_configure(default_model = "sonnet", quiet = TRUE))
+})

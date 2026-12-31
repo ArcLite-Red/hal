@@ -625,7 +625,7 @@ HalClient <- R6::R6Class(
       current <- current %||% "Copilot's default"
       cli::cli_warn(c(
         "!" = "Model {.val {wanted}} is not available on Copilot; this session uses {.val {current}}.",
-        "i" = "Choose one from {.code hal_models()} and change the setting {.val {wanted}} came from; {.code hal_status()} shows where your model is set."
+        "i" = "Choose one from {.code hal_models()} and set it for copilot alone with {.envvar HAL_MODEL_COPILOT} in {.file .Renviron}; {.code hal_status()} shows where {.val {wanted}} came from."
       ), class = c("hal_model_warning", "hal_warning"))
       invisible()
     },

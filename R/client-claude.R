@@ -648,10 +648,22 @@ HalClientClaude <- R6::R6Class(
         detail <- Filter(function(x) is.character(x) && length(x) == 1L && nzchar(x),
                          list(result_ev$result, result_ev$subtype))
         detail <- if (length(detail)) detail[[1]] else "no detail given"
+        # A model Claude Code does not know is usually a name meant for
+        # Copilot (they name models differently), often from the shared
+        # hal.default_model: say how to set one for claude alone.
+        hint <- if (grepl("model", detail, ignore.case = TRUE)) {
+          c("i" = paste0(
+            "Claude Code knows models as {.val sonnet}, {.val opus} or ",
+            "{.val haiku} (or Anthropic's full ids), not Copilot's names. ",
+            "Set {.envvar HAL_MODEL_CLAUDE}={.val sonnet} in {.file .Renviron}; ",
+            "{.code hal_status()} shows where the current model ({.val {private$model_id}}) is set."
+          ))
+        }
         # The work done before the error stays reachable: err$partial.
         cli::cli_abort(
           c("Claude Code ended the turn with an error.",
             "x" = "{detail}",
+            hint,
             "i" = "Check the Claude Code CLI on its own: {.code claude -p \"hello\"}."),
           class = c("hal_claude_error", "hal_error"),
           partial = build_partial(stop_reason %||% "error")

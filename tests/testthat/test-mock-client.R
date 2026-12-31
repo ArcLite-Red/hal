@@ -759,6 +759,7 @@ test_that("the warning points to hal_status() for where the model is set", {
   withr::defer(client$stop())
   w <- expect_warning(client$new_session(), class = "hal_model_warning")
   expect_match(conditionMessage(w), "hal_status()", fixed = TRUE)
+  expect_match(conditionMessage(w), "HAL_MODEL_COPILOT", fixed = TRUE)
 })
 
 # =============================================================================
