@@ -149,8 +149,8 @@ backend and model for every session, add environment variables to your
 \code{.Renviron} file, which you can open with \code{usethis::edit_r_environ()}:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{HAL_BACKEND=claude
-HAL_MODEL_CLAUDE=opus
-HAL_MODEL_COPILOT=gpt-5.2
+HAL_MODEL_COPILOT=claude-sonnet-5
+HAL_MODEL_CLAUDE=sonnet
 }\if{html}{\out{</div>}}
 \itemize{
 \item \code{HAL_BACKEND}: \code{copilot} or \code{claude}.
@@ -159,6 +159,16 @@ model for that backend only, so switching backends picks up the matching
 model. \code{COPILOT_MODEL} is still read for copilot when
 \code{HAL_MODEL_COPILOT} is unset.
 }
+
+Set the model per backend, as above: the two CLIs name models
+differently. Copilot uses GitHub's catalog ids (see \code{\link[=hal_models]{hal_models()}} on
+copilot, such as \code{claude-sonnet-5}); Claude Code uses the aliases
+\code{sonnet}, \code{opus} and \code{haiku} (each the latest of its tier) or Anthropic's
+full ids. A Copilot id sent to Claude Code fails with an error that the
+model does not exist or is not available. \code{default_model} (and
+\code{hal.default_model}) applies to every backend and outranks the variables
+above, so it suits a session on one backend; unset it
+(\code{options(hal.default_model = NULL)}) to let them apply.
 
 An R option wins over the environment variable: \code{backend} and
 \code{default_model} here (or \code{options(hal.backend = ...)} and

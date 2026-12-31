@@ -1,5 +1,13 @@
 # hal (development version)
 
+* Copilot and Claude Code name models differently (Copilot's catalog ids
+  such as `claude-sonnet-5`; Claude Code's `sonnet`, `opus`, `haiku`), and
+  `default_model` applies to every backend. hal now says so where it
+  matters: a claude error about the model and the copilot "not
+  available" warning name `HAL_MODEL_CLAUDE` / `HAL_MODEL_COPILOT`,
+  `hal_configure(default_model = )` notes it, and `?hal_configure` and the
+  backends vignette recommend a model per backend in `.Renviron`.
+
 * On the claude backend, `hal()` answered with nothing on newer Claude Code
   CLIs (seen on 2.1.322), which send the answer only in the full assistant
   message, without streamed text pieces. hal now takes the text (and any

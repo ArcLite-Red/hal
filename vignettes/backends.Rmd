@@ -104,24 +104,17 @@ claude               # run once interactively to complete OAuth
 ```r
 hal_configure(backend = "claude")
 hal_available()                       # TRUE when `claude` is on PATH
-hal("hello")                          # Haiku 4.5 by default
+hal("hello")                          # the `sonnet` alias by default
 ```
 
-### Per-entry-point model defaults
+### Choosing the model
 
-The Claude backend tunes its default model per entry point:
-
-| Entry point | Default | Why |
-|---|---|---|
-| `hal()` | `claude-sonnet-4-5-20250929` | Multi-turn amortizes cost |
-| `hal_ask()`, `hal_do()` | `claude-haiku-4-5-20251001` | Disposable, cost-sensitive |
-
-Override globally or per call:
+Claude Code and Copilot name models differently; see "Defaults from
+.Renviron" in `?hal_configure` for setting a model per backend. For one
+session:
 
 ```r
-hal_configure(default_model = "claude-opus-4-5-20250902")
-
-hal("deep reasoning", model = "claude-opus-4-5-20250902")
+hal("deep reasoning", model = "opus", reset = TRUE)  # a new session on opus
 ```
 
 ### Session lifecycle
@@ -191,11 +184,10 @@ chat$set_mode("plan")
 #> ! Session modes (plan/autopilot) not available on Claude backend.
 ```
 
-To switch models on Claude, reset the session:
+To switch models on Claude, start a new session on the other model:
 
 ```r
-hal_configure(default_model = "claude-opus-4-5-20250902")
-hal_reset()
+hal("next question", model = "opus", reset = TRUE)
 ```
 
 ## Mock CLI for offline testing

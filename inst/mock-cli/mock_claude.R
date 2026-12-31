@@ -347,6 +347,12 @@ scenario_error_after_text <- function() {
             result = "Reached the maximum number of turns", session_id = sid))
 }
 
+scenario_error_model <- function() {
+  send(list(type = "result", subtype = "error_during_execution", is_error = TRUE,
+            result = "There's an issue with the selected model (claude-sonnet-5). It may not exist or you may not have access to it.",
+            session_id = sid))
+}
+
 scenario_error_result_empty <- function() {
   send(list(type = "result", subtype = "error_during_execution",
             is_error = TRUE, result = "", session_id = sid))
@@ -384,6 +390,7 @@ switch(scenario,
   mixed_turn     = scenario_mixed_turn(),
   assistant_thinking = scenario_assistant_thinking(),
   error_result_empty = scenario_error_result_empty(),
+  error_model    = scenario_error_model(),
   subagent       = scenario_subagent(),
   error_after_text = scenario_error_after_text(),
   # default
